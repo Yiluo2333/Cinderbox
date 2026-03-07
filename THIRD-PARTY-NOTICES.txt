@@ -1,0 +1,48 @@
+THIRD-PARTY NOTICES
+
+This application incorporates components from the following projects:
+
+================================================================================
+
+MonoGame
+Copyright © 2009-2026 MonoGame Foundation, Inc
+License: Microsoft Public License (Ms-PL)
+
+Portions Copyright © The Mono.Xna Team
+License: MIT
+
+https://github.com/MonoGame/MonoGame
+
+Full license: https://github.com/MonoGame/MonoGame/blob/develop/LICENSE.txt
+
+================================================================================
+
+SMAPI
+Copyright © Pathoschild
+License: MIT
+
+https://github.com/Pathoschild/SMAPI
+
+Full license: https://github.com/Pathoschild/SMAPI/blob/develop/LICENSE
+
+================================================================================
+
+Harmony
+Copyright © 2017 Andreas Pardeike
+License: MIT
+
+https://github.com/pardeike/Harmony
+
+Full license: https://github.com/pardeike/Harmony/blob/master/LICENSE
+
+================================================================================
+
+.NET Runtime
+Copyright © .NET Foundation and Contributors
+License: MIT
+
+https://github.com/dotnet/runtime
+
+Full license: https://github.com/dotnet/runtime/blob/main/LICENSE.TXT
+
+================================================================================
