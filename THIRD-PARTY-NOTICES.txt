@@ -23,7 +23,7 @@ License: MIT
 
 https://github.com/Pathoschild/SMAPI
 
-Full license: https://github.com/Pathoschild/SMAPI/blob/develop/LICENSE
+Full license: https://github.com/Pathoschild/SMAPI/blob/develop/LICENSE.txt
 
 ================================================================================
 
