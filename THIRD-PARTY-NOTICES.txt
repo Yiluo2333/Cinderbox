@@ -19,7 +19,7 @@ Full license: https://github.com/MonoGame/MonoGame/blob/develop/LICENSE.txt
 
 SMAPI
 Copyright © Pathoschild
-License: MIT
+License: LGPL v3
 
 https://github.com/Pathoschild/SMAPI
 
