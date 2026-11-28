@@ -1,0 +1,62 @@
+[
+  {
+    "name": "JavaSteam-1.8.0-LICENSE.txt",
+    "url": "https://raw.githubusercontent.com/Longi94/JavaSteam/7ead3b704575571f78dfb6450370dbe154c1c58b/LICENSE",
+    "sha256": "571cb31544c7211d6f4d6c79bbadfc9881c7b70f7f47b9897a7a9af1b67d92bc",
+    "ok": true
+  },
+  {
+    "name": "protobuf-4.31.1-LICENSE.txt",
+    "url": "https://raw.githubusercontent.com/protocolbuffers/protobuf/v31.1/LICENSE",
+    "sha256": "6e5e117324afd944dcf67f36cf329843bc1a92229a8cd9bb573d7a83130fea7d",
+    "ok": true
+  },
+  {
+    "name": "kotlin-2.2.21-LICENSE.txt",
+    "url": "https://raw.githubusercontent.com/JetBrains/kotlin/v2.2.21/license/LICENSE.txt",
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "ok": true
+  },
+  {
+    "name": "coroutines-1.10.2-LICENSE.txt",
+    "url": "https://raw.githubusercontent.com/Kotlin/kotlinx.coroutines/1.10.2/LICENSE.txt",
+    "sha256": "b1febe6399dffb10d19d35e7663ab16300c93cb0476a94115df1cc0097a8ffd8",
+    "ok": true
+  },
+  {
+    "name": "okhttp-5.3.2-LICENSE.txt",
+    "url": "https://raw.githubusercontent.com/square/okhttp/parent-5.3.2/LICENSE.txt",
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "ok": true
+  },
+  {
+    "name": "okio-3.16.4-LICENSE.txt",
+    "url": "https://raw.githubusercontent.com/square/okio/parent-3.16.4/LICENSE.txt",
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "ok": true
+  },
+  {
+    "name": "kotlinx-io-0.8.0-LICENSE.txt",
+    "url": "https://raw.githubusercontent.com/Kotlin/kotlinx-io/0.8.0/LICENSE",
+    "sha256": "9e29096c161f416b13ff13696307880761a7f43aee10ca2823f8ba17c708f4ed",
+    "ok": true
+  },
+  {
+    "name": "serialization-1.9.0-LICENSE.txt",
+    "url": "https://raw.githubusercontent.com/Kotlin/kotlinx.serialization/v1.9.0/LICENSE.txt",
+    "sha256": "c5accbbd8546e94c34aed24afe689a617627d18eed5a6c48277e48db57c23851",
+    "ok": true
+  },
+  {
+    "name": "annotations-23.0.0-LICENSE.txt",
+    "url": "https://raw.githubusercontent.com/JetBrains/java-annotations/23.0.0/LICENSE.txt",
+    "sha256": "8c1e966c7855fb54027bcaf6ebe7a43abe4785791e8cf9148c363761d493d097",
+    "ok": true
+  },
+  {
+    "name": "ktor-3.3.3-LICENSE.txt",
+    "url": "https://raw.githubusercontent.com/ktorio/ktor/3.3.3/LICENSE",
+    "sha256": "883b820629750db15375940d0581ea74bad8b685c8b0ef5b098c3cc631c74515",
+    "ok": true
+  }
+]

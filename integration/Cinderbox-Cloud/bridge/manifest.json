@@ -1,0 +1,10 @@
+{
+  "Name": "Cinderbox Cloud Bridge",
+  "Author": "Cinderbox Cloud",
+  "Version": "0.1.0",
+  "Description": "Publishes isolated, account-bound save snapshots for Cinderbox Cloud.",
+  "UniqueID": "Cinderbox.CloudBridge",
+  "EntryDll": "Cinderbox.CloudBridge.dll",
+  "MinimumApiVersion": "4.5.2",
+  "UpdateKeys": []
+}

@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Cinderbox.CloudBridge</AssemblyName>
+    <RootNamespace>Cinderbox.CloudBridge</RootNamespace>
+    <Version>0.1.0</Version>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Deterministic>true</Deterministic>
+    <SmapiDirectory Condition="'$(SmapiDirectory)' == ''">../evidence/deployed-runtime/smapi-internal</SmapiDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Core/**/*.cs" />
+    <Compile Include="ModEntry.cs" />
+    <Compile Include="AndroidWake.cs" />
+    <Reference Include="StardewModdingAPI">
+      <HintPath>$(SmapiDirectory)/StardewModdingAPI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SMAPI.Toolkit.CoreInterfaces">
+      <HintPath>$(SmapiDirectory)/SMAPI.Toolkit.CoreInterfaces.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>
