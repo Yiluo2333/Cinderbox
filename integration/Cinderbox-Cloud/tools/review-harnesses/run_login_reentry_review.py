@@ -79,6 +79,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import okhttp3.OkHttpClient
 import review.*
 enum class AuthAttemptKind { RESUME_SESSION, CREDENTIALS, QR }
+enum class CredentialConfirmationMode { AUTO, APPROVE, GUARD }
 sealed class AuthState {
     data object Idle : AuthState()
     data object LoggedIn : AuthState()
@@ -108,7 +109,10 @@ class SteamAuthenticator(context: Context, private val manager: SteamClientManag
     val authState = MutableStateFlow<AuthState>(AuthState.Idle)
     private val activeJob = AtomicReference<Job?>(null)
     init { env.auth = this }
-    suspend fun login(username: String, password: String) = attempt("CREDENTIALS")
+    suspend fun login(username: String, password: String, confirmationMode: CredentialConfirmationMode = CredentialConfirmationMode.AUTO) {
+        env.credentialModes.add(confirmationMode.name); env.credentialUsernames.add(username); env.credentialPasswords.add(password)
+        attempt("CREDENTIALS")
+    }
     suspend fun loginWithQR() = attempt("QR")
     suspend fun loginWithSavedSession() = attempt("RESUME_SESSION")
     private suspend fun attempt(kind: String) {
@@ -207,6 +211,8 @@ class Env(val seed: Boolean = false) {
     val active = AtomicInteger(); val maxActive = AtomicInteger(); val cancels = AtomicInteger()
     val logouts = AtomicInteger(); val codes = AtomicInteger(); val lists = AtomicInteger()
     val approvals = CopyOnWriteArrayList<Boolean>()
+    val credentialModes = CopyOnWriteArrayList<String>()
+    val credentialUsernames = CopyOnWriteArrayList<String>(); val credentialPasswords = CopyOnWriteArrayList<String>()
     lateinit var store: SteamSessionStore; lateinit var manager: SteamClientManager; lateinit var auth: SteamAuthenticator
     fun plan(p: Plan) = p.also { plans.add(it); allPlans.add(it) }
     fun transfer(p: Transfer) = p.also { transfers.add(it); allTransfers.add(it) }
@@ -248,6 +254,12 @@ private fun refresh(f: NetworkFacade) {
     try { method.invoke(f) } catch (e: java.lang.reflect.InvocationTargetException) { throw e.targetException }
 }
 private fun rejected(action: () -> Unit): Boolean = try { action(); false } catch (_: IllegalStateException) { true }
+private fun explicitCredentials(f: NetworkFacade, mode: String) {
+    val method = f.javaClass.methods.singleOrNull { it.name == "login" && it.parameterCount == 3 && it.parameterTypes.all { type -> type == String::class.java } }
+        ?: error("Facade lacks explicit credential confirmation method API")
+    try { method.invoke(f, " synthetic-user ", " synthetic-password ", mode) }
+    catch (error: java.lang.reflect.InvocationTargetException) { throw error.targetException }
+}
 private suspend fun fixture(seed: Boolean = false, body: suspend (Fixture) -> Unit) {
     val t = Fixture(seed); try { body(t) } finally { t.dispose() }
 }
@@ -262,7 +274,7 @@ private suspend fun case(name: String, body: suspend () -> Unit) {
     catch (e: Throwable) { results.add(Result(name, false, assertions - before, e.javaClass.simpleName + ": " + (e.message ?: "no message"))) }
 }
 private fun q(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t") + "\""
-fun main() = runBlocking {
+fun main(args: Array<String>) = runBlocking {
     Security.addProvider(object : Provider("FACADE_TEST_ONLY", "1.0", "Synthetic facade test provider") {})
     case("saved_session_restore_and_page_open_reuse_attempt") { fixture(true) { t ->
         val p = t.e.plan(Plan("resume", "RESUME_SESSION"))
@@ -381,6 +393,30 @@ fun main() = runBlocking {
         val next = t.e.plan(Plan("state-retry", "QR")); t.f.loginQr(); waitFor(next.started)
         v(t.e.maxActive.get() == 1, "Error retry overlapped")
     } }
+    if ("--include-mode-cases" in args) {
+        for ((method, expected) in listOf("approve" to "APPROVE", "guard" to "GUARD")) {
+            case("explicit_credential_method_" + method + "_reaches_authenticator") { fixture { t ->
+                val p = t.e.plan(Plan("mode-" + method, "CREDENTIALS"))
+                explicitCredentials(t.f, method); waitFor(p.started)
+                v(t.e.credentialModes == listOf(expected), "Facade forwarded the wrong explicit mode")
+                v(t.e.credentialUsernames == listOf("synthetic-user"), "Facade did not trim username")
+                v(t.e.credentialPasswords == listOf(" synthetic-password "), "Facade altered password bytes")
+                p.release.complete(Unit); waitFor(p.finished); eventually { t.f.isAuthenticated() }
+                v(t.e.maxActive.get() == 1 && t.e.starts == listOf("CREDENTIALS"), "Explicit mode started overlapping authentication")
+            } }
+        }
+        case("legacy_two_argument_credentials_remain_auto") { fixture { t ->
+            val p = t.e.plan(Plan("mode-auto", "CREDENTIALS"))
+            t.f.login("synthetic", "not-a-password"); waitFor(p.started)
+            v(t.e.credentialModes == listOf("AUTO"), "Legacy Facade login no longer defaults to AUTO")
+        } }
+        case("unknown_explicit_method_fails_before_authentication") { fixture { t ->
+            val error = runCatching { explicitCredentials(t.f, "unavailable") }.exceptionOrNull()
+            v(error is IllegalArgumentException, "Unknown method did not fail with argument error")
+            v(t.e.starts.isEmpty() && t.e.credentialModes.isEmpty(), "Unknown method started authentication")
+            v(!t.f.isBusy() && t.e.cancels.get() == 0, "Unknown method altered login state")
+        } }
+    }
     val ok = results.all { it.ok }
     println("{\"ok\":" + ok + ",\"assertions\":" + assertions + ",\"cases\":[" + results.joinToString(",") {
         "{\"name\":" + q(it.name) + ",\"ok\":" + it.ok + ",\"assertions\":" + it.assertions + ",\"message\":" + q(it.message) + "}"
@@ -412,6 +448,7 @@ def main():
     parser.add_argument('--source', type=Path, default=FACADE)
     parser.add_argument('--label', default='current')
     parser.add_argument('--allow-failures', action='store_true')
+    parser.add_argument('--include-mode-cases', action='store_true', help='Add explicit Approve/Guard Facade routing coverage')
     args = parser.parse_args()
     if not re.fullmatch(r'[a-zA-Z0-9_-]{1,64}', args.label): parser.error('Invalid output label')
     source = args.source.resolve()
@@ -436,12 +473,13 @@ def main():
               'actual_facade_source': True, 'real_coroutines': '1.10.2', 'real_steam': False,
               'real_network': False, 'android_device': False, 'synthetic_auth_dependencies': True,
               'synthetic_cloud_transfer': True, 'compile_command': compile_cmd,
-              'runner_sha256': sha256(Path(__file__)),
+              'runner_sha256': sha256(Path(__file__)), 'explicit_mode_cases': args.include_mode_cases,
               'timeout_scope': 'Facade handles a real short coroutine timeout from synthetic auth; production five-minute elapsed deadline not exercised'}
     if compiled.returncode == 0:
         for record in inputs:
             if sha256(record['path']) != record['sha256']: raise RuntimeError('Source changed during compilation; rerun')
         run_cmd = [str(JDK / 'bin/java.exe'), '-cp', os.pathsep.join(map(str, [jar, *runtime])), 'review.HarnessKt']
+        if args.include_mode_cases: run_cmd.append('--include-mode-cases')
         result = command(run_cmd, output / 'run.log', timeout=60)
         report.update(run_command=run_cmd, run_exit_code=result.returncode, compiled_jar_sha256=sha256(jar))
         lines = [line for line in result.stdout.splitlines() if line.startswith('{"ok":')]

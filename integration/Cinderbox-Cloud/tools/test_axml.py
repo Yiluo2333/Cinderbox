@@ -213,8 +213,8 @@ class BinaryXmlTests(unittest.TestCase):
                                   "name": 2, "label": 3, "authorities": 3}))
         self.assertEqual(len(report["appended_strings"]), 7)
         self.assertEqual(after.package, axml.NEW_PACKAGE)
-        self.assertEqual(after.root.attribute("versionCode").value, 113004)
-        self.assertEqual(after.root.attribute("versionName").value, "0.8.1-cloud.4")
+        self.assertEqual(after.root.attribute("versionCode").value, 113005)
+        self.assertEqual(after.root.attribute("versionName").value, "0.8.1-cloud.5")
         labels = [attr.value for node in after.nodes for attr in node.attributes if attr.name == "label"]
         self.assertEqual(labels, [axml.NEW_LABEL] * 3)
         self.assertEqual([node.tag for node in before.nodes], [node.tag for node in after.nodes])

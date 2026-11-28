@@ -28,7 +28,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -37,7 +40,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.future.await
+import kotlinx.coroutines.future.asDeferred
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeout
 
 sealed class AuthState {
@@ -58,6 +63,11 @@ private fun AuthState.isTransientAttemptState(): Boolean = this is AuthState.Con
     this is AuthState.WaitingForQRScan ||
     this is AuthState.Authenticating ||
     this is AuthState.LoggingIn
+
+/** Chosen once for this attempt; never inferred from the order returned by Steam. */
+enum class CredentialConfirmationMode { AUTO, APPROVE, GUARD }
+
+private class ConfirmationModeUnavailableException(message: String) : Exception(message)
 
 class SteamAuthenticator(
     private val context: Context,
@@ -197,12 +207,16 @@ class SteamAuthenticator(
         }
     }
 
-    suspend fun login(username: String, password: String) {
+    suspend fun login(
+        username: String,
+        password: String,
+        confirmationMode: CredentialConfirmationMode = CredentialConfirmationMode.AUTO
+    ) {
         runAuthAttempt(AuthAttemptKind.CREDENTIALS) { attempt ->
             AppLogger.i(TAG, "Login attempt for user: ${username.take(2)}***")
             setState(attempt, AuthState.Connecting)
             if (connectOrFail(attempt)) {
-                authenticateWithCredentials(attempt, username, password)
+                authenticateWithCredentials(attempt, username, password, confirmationMode)
             }
         }
     }
@@ -261,7 +275,12 @@ class SteamAuthenticator(
         AppLogger.d(TAG, "Connected callback received")
     }
 
-    private suspend fun authenticateWithCredentials(attempt: AuthAttemptToken, username: String, password: String) {
+    private suspend fun authenticateWithCredentials(
+        attempt: AuthAttemptToken,
+        username: String,
+        password: String,
+        confirmationMode: CredentialConfirmationMode
+    ) {
         AppLogger.d(TAG, "Authenticating with credentials for ${username.take(2)}***")
         setState(attempt, AuthState.Authenticating)
 
@@ -279,12 +298,14 @@ class SteamAuthenticator(
                 .await()
             ensureActive(attempt)
 
-            val pollResponse = completeCredentialsAuthentication(attempt, session, attemptScope)
+            val pollResponse = completeCredentialsAuthentication(attempt, session, attemptScope, confirmationMode)
             ensureActive(attempt)
 
             logOnWithToken(attempt, username, pollResponse.refreshToken, pollResponse)
         } catch (e: CancellationException) {
             throw e
+        } catch (e: ConfirmationModeUnavailableException) {
+            setState(attempt, AuthState.Error(e.message ?: "Steam 不支持所选验证方式，请返回选择其他登录方式"))
         } catch (e: AuthenticationException) {
             AppLogger.e(TAG, "Credential authentication failed", e)
             val message = when (e.result) {
@@ -302,29 +323,59 @@ class SteamAuthenticator(
     private suspend fun completeCredentialsAuthentication(
         attempt: AuthAttemptToken,
         session: CredentialsAuthSession,
-        attemptScope: CoroutineScope
+        attemptScope: CoroutineScope,
+        confirmationMode: CredentialConfirmationMode
     ): AuthPollResult {
-        var confirmation = session.allowedConfirmations.firstOrNull()
-            ?: throw AuthenticationException("There are no allowed confirmations")
+        val confirmations = session.allowedConfirmations
+        val noGuard = confirmations.firstOrNull {
+            it.confirmationType == EAuthSessionGuardType.k_EAuthSessionGuardType_None
+        }
+        var confirmation = when (confirmationMode) {
+            CredentialConfirmationMode.AUTO -> confirmations.firstOrNull()
+                ?: throw AuthenticationException("There are no allowed confirmations")
+            CredentialConfirmationMode.APPROVE -> noGuard ?: confirmations.firstOrNull {
+                it.confirmationType == EAuthSessionGuardType.k_EAuthSessionGuardType_DeviceConfirmation
+            } ?: throw ConfirmationModeUnavailableException(
+                "此账号当前不支持 Approve 手机确认，请返回选择“账号密码 + Guard”"
+            )
+            CredentialConfirmationMode.GUARD -> noGuard ?: confirmations.firstOrNull {
+                it.confirmationType == EAuthSessionGuardType.k_EAuthSessionGuardType_DeviceCode
+            } ?: confirmations.firstOrNull {
+                it.confirmationType == EAuthSessionGuardType.k_EAuthSessionGuardType_EmailCode
+            } ?: throw ConfirmationModeUnavailableException(
+                "此账号当前不支持 Guard 验证码，请返回选择“账号密码 + Approve”或“二维码”"
+            )
+        }
 
         if (confirmation.confirmationType == EAuthSessionGuardType.k_EAuthSessionGuardType_DeviceConfirmation) {
-            val fallback = session.allowedConfirmations.getOrNull(1)?.takeIf {
-                it.confirmationType.isCodeConfirmation()
-            }
+            val fallback = if (confirmationMode == CredentialConfirmationMode.AUTO) {
+                session.allowedConfirmations.firstOrNull { it.confirmationType.isCodeConfirmation() }
+            } else null
             val choice = deviceConfirmationChoice.awaitChoice(attempt.id)
             AppLogger.i(TAG, "Steam Guard requires device confirmation")
             setState(attempt, AuthState.WaitingForDeviceConfirmation(canUseCode = fallback != null))
 
-            val useMobileApproval = choice.await()
+            // Steam approval arrives remotely; opening or confirming in our UI is not required.
+            // Keep the code choice live while polling, and stop the poll before switching modes.
+            val mobileResult = coroutineScope {
+                val polling = async {
+                    pollUntilResult(attempt, session, delayBeforeFirstPoll = true)
+                }
+                try {
+                    select<AuthPollResult?> {
+                        polling.onAwait { it }
+                        choice.asDeferred().onAwait { useMobileApproval ->
+                            if (useMobileApproval) polling.await() else null
+                        }
+                    }
+                } finally {
+                    polling.cancelAndJoin()
+                }
+            }
             ensureActive(attempt)
-            if (useMobileApproval) {
+            if (mobileResult != null) {
                 setState(attempt, AuthState.Authenticating)
-                return pollUntilResult(
-                    attempt = attempt,
-                    session = session,
-                    attemptScope = attemptScope,
-                    delayBeforeFirstPoll = true
-                )
+                return mobileResult
             }
 
             confirmation = fallback
@@ -333,13 +384,13 @@ class SteamAuthenticator(
 
         return when (val confirmationType = confirmation.confirmationType) {
             EAuthSessionGuardType.k_EAuthSessionGuardType_None -> {
-                pollUntilResult(attempt, session, attemptScope, delayBeforeFirstPoll = false)
+                pollUntilResult(attempt, session, delayBeforeFirstPoll = false)
             }
 
             EAuthSessionGuardType.k_EAuthSessionGuardType_DeviceCode,
             EAuthSessionGuardType.k_EAuthSessionGuardType_EmailCode -> {
                 submitSteamGuardCode(attempt, session, confirmationType, attemptScope)
-                pollUntilResult(attempt, session, attemptScope, delayBeforeFirstPoll = false)
+                pollUntilResult(attempt, session, delayBeforeFirstPoll = false)
             }
 
             EAuthSessionGuardType.k_EAuthSessionGuardType_Unknown -> {
@@ -398,7 +449,6 @@ class SteamAuthenticator(
     private suspend fun pollUntilResult(
         attempt: AuthAttemptToken,
         session: AuthSession,
-        attemptScope: CoroutineScope,
         delayBeforeFirstPoll: Boolean
     ): AuthPollResult {
         var shouldDelay = delayBeforeFirstPoll
@@ -409,7 +459,10 @@ class SteamAuthenticator(
             }
             shouldDelay = true
 
-            val result = session.pollAuthSessionStatus(attemptScope).await()
+            // JavaSteam creates a coroutine-backed future in this scope. Bind it to
+            // this polling job so cancelAndJoin also waits for its local cleanup.
+            val pollScope = CoroutineScope(currentCoroutineContext())
+            val result = session.pollAuthSessionStatus(pollScope).await()
             ensureActive(attempt)
             if (result != null) {
                 return result
@@ -440,6 +493,8 @@ class SteamAuthenticator(
             AppLogger.w(TAG, "Ignored unexpected device confirmation choice")
             return false
         }
+        // A repeated UI hint must neither gate remote approval nor consume code fallback.
+        if (useMobileApproval) return true
 
         val submitted = deviceConfirmationChoice.submit(attempt.id, useMobileApproval) {
             setState(attempt, AuthState.Authenticating)
@@ -475,7 +530,6 @@ class SteamAuthenticator(
             val pollResult = pollUntilResult(
                 attempt = attempt,
                 session = qrSession,
-                attemptScope = attemptScope,
                 delayBeforeFirstPoll = false
             )
             ensureActive(attempt)

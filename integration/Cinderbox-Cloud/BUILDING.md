@@ -70,7 +70,9 @@ cd integration/Cinderbox-Cloud
 
 完整构建会执行核心、网络和桥接测试，编译生产源码，生成/合并 DEX，修改固定宿主，对齐、签名并验签。最终验证不要使用 `--skip-network` 或 `--skip-bridge`。输出为 `dist/Cinderbox-Cloud-0.8.1-cloud-test.apk` 及校验信息；这些生成目录被 Git 忽略。
 
-当前修复版的 Android 身份为 `0.8.1-cloud.4` / versionCode `113004`，包名仍是 `com.sync.cinderbox`。发布前须读取最终 APK 的 Manifest 核对版本，并将该次 APK 的哈希与测试记录绑定；不能用 cloud.3 的历史交付审计成功代替本轮验证。登录重入修复修改了生产网络 JAR，因此也不能沿用 cloud.3 的“网络 JAR 相同”作为真实下载验证的依据。
+本轮已构建 Android 身份为 `0.8.1-cloud.5` / versionCode `113005`，包名仍是 `com.sync.cinderbox`。最终 APK 为 74,213,821 字节，SHA256 为 `5e3eddfdd81b9f1c0de89e757e2f087f24fa88b6666a9a6d97a577e64fda2539`；第二次完整构建、生产源码绑定、验签、ZIP 对齐和 10 项独立静态检查通过。复现构建仍须读取本次生成 APK 的 Manifest，并绑定自己的哈希与测试记录；不能用 cloud.3、cloud.4 的历史交付审计成功代替本轮验证。登录修复修改了生产网络 JAR，也不能沿用旧候选包的下载成功或“网络 JAR 相同”作为新版真实下载验证的依据。
+
+cloud.5 登录入口为二维码、账号密码 + Approve、账号密码 + Guard；打开页面及选择方式只导航，点击开始后才认证。重新打开并选择相同方式，可接续当前仍有效的验证挑战；打开或选择本身不启动认证。IPC 的账号密码登录显式传递 `loginMethod=approve|guard`；缺省值仅为兼容旧 IPC，使用 approve，其他值在调用认证前报错。Approve 严格使用手机确认并自动轮询批准；Guard 优先设备验证码，其次使用可用的邮箱验证码，不支持的验证方式明确报错。改用验证码必须返回选择 Guard，同方式已有有效挑战可接续，否则重新提交账号密码。内部双参数 API 的 AUTO 兼容回退不属于公开三入口的 Approve 行为。验证请求缓存和提交结果布尔值由云进程准确传递。上述路径完成本机离线回归，仍需用户在手机内完成真实认证验收。
 
 没有本地签名材料时，脚本会生成独立开发密钥，保存在被忽略的 `signing/`，以后需要保留同一密钥。**公开仓库不包含发布私钥或密码；自行生成的密钥不能覆盖安装原发布签名的 App。** 不要通过清除应用数据或卸载来假装无损排障；私有队列、备份与会话会丢失。
 
@@ -92,7 +94,9 @@ python tools/test_cloud_theme_ordinal.py
 
 托管补丁测试在缺少第 2 节提取的 DLL 时会跳过相应用例；跳过不等于通过。部分 `tools/review-harnesses/`、`tools/finalize_delivery.py` 和设备复核工具还引用本地历史回归快照、APK 审计脚本或设备记录；这些私人运行证据没有发布，fresh clone 不能重现原交付清单或将旧结果当作本次运行结果。不得为通过审计而伪造证据文件。
 
-`run_login_reentry_review.py` 使用上述网络构建所准备的本地 Kotlin／协程依赖，编译当前生产 `NetworkFacade` 并生成模拟 Android、认证与传输夹具；不发起网络请求，不需要 Steam 会话。默认运行当前实现，`--source <NetworkFacade.kt路径>` 可显式选择对照源码。超时用例验证模拟认证产生的短协程超时，没有实际等待生产配置的五分钟。`tools/finalize_login_fix.py` 是 cloud.4 的独立本地交付绑定工具，仍需要本轮实际生成的 APK、测试与设备记录，不能在缺少证据时生成验收通过。
+`run_login_reentry_review.py` 使用上述网络构建所准备的本地 Kotlin／协程依赖，编译当前生产 `NetworkFacade` 并生成模拟 Android、认证与传输夹具；不发起网络请求，不需要 Steam 会话。默认运行当前实现，`--source <NetworkFacade.kt路径>` 可显式选择对照源码。超时用例验证模拟认证产生的短协程超时，没有实际等待生产配置的五分钟。cloud.5 实际认证器 37 个案例／264 条断言、NetworkFacade 显式模式 19 个案例／73 条断言（包含默认重入 15 个案例／61 条，不重复累加）、Runtime/IPC/调度/队列共 685 条，以及生产 UI 方法 75 条断言通过；这些使用模拟依赖，不能替代真实认证。完整统计见 [VALIDATION.md](VALIDATION.md)。
+
+`tools/finalize_login_fix.py` 属于 cloud.4 的历史交付绑定工具；cloud.4 本地发布归档 `evidence/releases/cloud.4-published/` 已冻结（210 个文件），不得随 cloud.5 改写。cloud.5 使用独立工具 `tools/finalize_mobile_approval_fix.py`，必须核对本轮实际生成的最终 APK、测试与设备记录；缺少证据不能生成验收通过，也不能重用历史成功记录补齐。
 
 ADB/设备脚本必须由构建者在自己的测试设备上明确运行；它们不属于默认本机测试命令。不要对真实农场自动执行同步、绑定、收养或恢复。原 MuMu 环境的游戏启动曾在 MonoMod `libc::__errno_location` 解析处受阻；不能断言仅模拟器受影响。手机游戏、实际 SMAPI 保存事件、完整云端往返、设备故障恢复、ARM64 及 16KB 页设备兼容仍应按对应 Release 的验收范围实测。
 

@@ -22,11 +22,12 @@ import java.util.concurrent.atomic.AtomicLong;
 /** Launcher destination; networking and account storage remain in the cloud process. */
 public final class CloudFragment extends Fragment {
     private static final String LIST="list",FARM="farm",LOGIN="login",MORE="more",DIAGNOSTICS="diagnostics",BACKUPS="backups";
+    private static final String LOGIN_CHOOSE="choose",LOGIN_QR="qr",LOGIN_APPROVE="approve",LOGIN_GUARD="guard";
     private static final AtomicLong IDS=new AtomicLong(System.currentTimeMillis());
-    private String screen=LIST,platform="desktop",selectedFarm="";
+    private String screen=LIST,platform="desktop",selectedFarm="",loginMethod=LOGIN_CHOOSE;
     private String account="unbound",steamId="",boundAccount="unbound";
     private String note="正在连接云进程…",queue="",scheduler="尚未确认",guardKind="",guardDetail="",lastResult="",listMessage="正在读取标准存档…";
-    private boolean authenticated,busy,cloudKnown,listLoaded,listLoading,started,boundRequested,connected,passwordMode,qrWanted;
+    private boolean authenticated,busy,cloudKnown,listLoaded,listLoading,started,boundRequested,connected,qrWanted;
     private int lifecycleToken;
     private long lastListAt;
     private final LinkedHashMap<String,Farm> farms=new LinkedHashMap<>();
@@ -41,9 +42,9 @@ public final class CloudFragment extends Fragment {
     private CloudTheme theme;
     private FrameLayout frame;
     private ScrollView scroll;
-    private LinearLayout page,farmList;
+    private LinearLayout page,farmList,guardCard,guardCodeControls;
     private TextView statusText,accountTitle,accountDetails,queueText,scheduleText,listSummary,loginStatus,guardStatus;
-    private Button accountAction,refreshButton;
+    private Button accountAction,refreshButton,guardCodeSwitch,guardApprove;
     private EditText username,password,guard;
     private ImageView qrImage;
     private Bitmap qrBitmap;
@@ -55,7 +56,7 @@ public final class CloudFragment extends Fragment {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);String p=getArguments()==null?null:getArguments().getString("platform");
         if(p==null&&getContext()!=null)p=CloudPaths.active(getContext());platform=normalize(p);
-        if(state!=null){platform=normalize(state.getString("platform",platform));String s=state.getString("screen",LIST);screen=validScreen(s)?s:LIST;selectedFarm=state.getString("farm","");
+        if(state!=null){platform=normalize(state.getString("platform",platform));String s=state.getString("screen",LIST);screen=validScreen(s)?s:LIST;selectedFarm=state.getString("farm","");String method=state.getString("loginMethod",LOGIN_CHOOSE);loginMethod=validLoginMethod(method)?method:LOGIN_CHOOSE;
             Bundle saved=state.getBundle("scroll");if(saved!=null)for(String key:saved.keySet())positions.put(key,saved.getInt(key));}
     }
     @Override public View onCreateView(LayoutInflater inflater,ViewGroup container,Bundle state){
@@ -80,11 +81,11 @@ public final class CloudFragment extends Fragment {
     }
     @Override public void onDestroyView(){saveScroll();clearSensitive();dismissDialogs();if(frame!=null&&frame.getViewTreeObserver().isAlive())frame.getViewTreeObserver().removeOnGlobalLayoutListener(hostLayout);clearViews();frame=null;theme=null;super.onDestroyView();}
     @Override public void onSaveInstanceState(Bundle state){
-        saveScroll();state.putString("screen",screen);state.putString("platform",platform);state.putString("farm",selectedFarm);Bundle saved=new Bundle();
+        saveScroll();state.putString("screen",screen);state.putString("platform",platform);state.putString("farm",selectedFarm);state.putString("loginMethod",loginMethod);Bundle saved=new Bundle();
         for(Map.Entry<String,Integer> e:positions.entrySet())saved.putInt(e.getKey(),e.getValue());state.putBundle("scroll",saved);super.onSaveInstanceState(state);
     }
     /** The host calls this before its normal Back handling. */
-    public boolean handleBack(){if(LIST.equals(screen))return false;navigate(LIST);return true;}
+    public boolean handleBack(){if(LIST.equals(screen))return false;if(LOGIN.equals(screen)&&!LOGIN_CHOOSE.equals(loginMethod))selectLoginMethod(LOGIN_CHOOSE);else navigate(LIST);return true;}
 
     private final ServiceConnection connection=new ServiceConnection(){
         public void onServiceConnected(ComponentName n,IBinder binder){if(!started)return;service=new Messenger(binder);connected=true;send("subscribe",base(),false);refreshList();updateStatus();}
@@ -95,7 +96,7 @@ public final class CloudFragment extends Fragment {
     private static boolean validScreen(String s){return LIST.equals(s)||FARM.equals(s)||LOGIN.equals(s)||MORE.equals(s)||DIAGNOSTICS.equals(s)||BACKUPS.equals(s);}
     private static String normalize(String s){return "mobile".equals(s)?"mobile":"desktop";}
     private String platformName(){return "mobile".equals(platform)?"手机版":"桌面版";}
-    private String positionKey(){return screen+":"+platform+":"+(FARM.equals(screen)||BACKUPS.equals(screen)?selectedFarm:"");}
+    private String positionKey(){return screen+":"+platform+":"+(FARM.equals(screen)||BACKUPS.equals(screen)?selectedFarm:LOGIN.equals(screen)?loginMethod:"");}
     private void saveScroll(){if(scroll!=null)positions.put(positionKey(),scroll.getScrollY());}
     /** Account for only the portions of host chrome that actually overlap this container. */
     private void applyHostInsets(){
@@ -116,7 +117,7 @@ public final class CloudFragment extends Fragment {
         if(LIST.equals(screen))renderList();else if(FARM.equals(screen))renderFarm();else if(LOGIN.equals(screen))renderLogin();else if(MORE.equals(screen))renderMore();else if(DIAGNOSTICS.equals(screen))renderDiagnostics();else renderBackups();
         updateStatus();final int y=positions.containsKey(positionKey())?positions.get(positionKey()):0;final ScrollView target=scroll;target.post(()->{if(scroll==target)target.scrollTo(0,y);});
     }
-    private void clearViews(){guarded.clear();scroll=null;page=null;farmList=null;statusText=null;accountTitle=null;accountDetails=null;queueText=null;scheduleText=null;listSummary=null;loginStatus=null;guardStatus=null;accountAction=null;refreshButton=null;username=null;password=null;guard=null;qrImage=null;}
+    private void clearViews(){guarded.clear();scroll=null;page=null;farmList=null;guardCard=null;guardCodeControls=null;statusText=null;accountTitle=null;accountDetails=null;queueText=null;scheduleText=null;listSummary=null;loginStatus=null;guardStatus=null;accountAction=null;refreshButton=null;guardCodeSwitch=null;guardApprove=null;username=null;password=null;guard=null;qrImage=null;}
 
     private void renderList(){
         LinearLayout heading=new LinearLayout(requireContext());heading.setGravity(Gravity.CENTER_VERTICAL);heading.addView(label("存档",28,"text.primary",true),new LinearLayout.LayoutParams(0,-2,1));heading.addView(textButton("更多",v->navigate(MORE)),new LinearLayout.LayoutParams(-2,-2));page.addView(heading);
@@ -143,16 +144,27 @@ public final class CloudFragment extends Fragment {
         statusText=text(page,lastResult,14,"text.secondary");text(page,"下载或恢复前会备份被替换的一侧。游戏运行时禁止下载与恢复。",12,"text.secondary");
     }
     private void renderLogin(){
-        subheading("登录 Steam");text(page,"认证信息只发送到本机云进程。页面关闭后清空密码、验证码与二维码。",12,"text.secondary");LinearLayout c=card(page);loginStatus=text(c,note,14,"card.text");
-        if(!passwordMode){text(c,"使用 Steam 手机应用扫码",20,"card.text",true);qrImage=new ImageView(requireContext());qrImage.setAdjustViewBounds(true);qrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);qrImage.setSaveEnabled(false);qrImage.setContentDescription("Steam 登录二维码，仅在本页显示");qrImage.setVisibility(View.GONE);
+        page.addView(textButton(LOGIN_CHOOSE.equals(loginMethod)?"返回存档":"返回登录方式",v->handleBack()));text(page,LOGIN_CHOOSE.equals(loginMethod)?"登录 Steam":loginMethodTitle(),24,"text.primary",true);
+        text(page,"认证信息只发送到本机云进程。页面关闭或切换方式后清空密码、验证码与二维码。",12,"text.secondary");LinearLayout c=card(page);loginStatus=text(c,note,14,"card.text");
+        if(LOGIN_CHOOSE.equals(loginMethod)){
+            text(c,"选择登录方式",20,"card.text",true);
+            c.addView(cardTextButton("二维码",v->selectLoginMethod(LOGIN_QR)));text(c,"进入后手动生成二维码，使用 Steam 手机应用扫码。",12,"card.textSecondary");
+            c.addView(cardTextButton("账号密码 + Approve",v->selectLoginMethod(LOGIN_APPROVE)));text(c,"输入账号密码后，在 Steam 手机应用批准登录。",12,"card.textSecondary");
+            c.addView(cardTextButton("账号密码 + Guard",v->selectLoginMethod(LOGIN_GUARD)));text(c,"输入账号密码后，提交 Steam Guard 或邮箱验证码。",12,"card.textSecondary");
+            return;
+        }
+        if(LOGIN_QR.equals(loginMethod)){text(c,"使用 Steam 手机应用扫码",20,"card.text",true);qrImage=new ImageView(requireContext());qrImage.setAdjustViewBounds(true);qrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);qrImage.setSaveEnabled(false);qrImage.setContentDescription("Steam 登录二维码，仅在本页显示");qrImage.setVisibility(View.GONE);
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(224),dp(224));p.gravity=Gravity.CENTER_HORIZONTAL;p.topMargin=dp(12);p.bottomMargin=dp(12);c.addView(qrImage,p);
-            c.addView(button("生成 / 刷新二维码",v->{Bundle b=base();b.putBoolean("refresh",true);send("qr",b,true);},true));c.addView(cardTextButton("改用账号密码登录",v->{passwordMode=true;render();}));
-        }else{text(c,"账号密码登录",20,"card.text",true);username=edit(c,"Steam 账号",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);password=edit(c,"Steam 密码",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
-            c.addView(button("登录",v->{String name=username==null?"":username.getText().toString().trim(),secret=password==null?"":password.getText().toString();if(name.isEmpty()||secret.isEmpty()){toast("请输入账号与密码");return;}Bundle b=base();b.putString("username",name);b.putString("password",secret);password.setText("");send("login",b,true);b.remove("password");b.remove("username");},true));
-            c.addView(cardTextButton("改用二维码登录",v->{passwordMode=false;render();}));}
-        LinearLayout g=card(page);text(g,"Steam Guard",16,"card.text",true);guardStatus=text(g,guardPrompt(),14,"card.textSecondary");guard=edit(g,"Steam Guard 验证码",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
-        g.addView(button("提交验证码",v->{String code=guard==null?"":guard.getText().toString().trim();if(code.isEmpty()){toast("请输入验证码");return;}Bundle b=base();b.putString("code",code);guard.setText("");send("guard",b,true);b.remove("code");},true));
-        g.addView(cardTextButton("已在 Steam 应用确认",v->{Bundle b=base();b.putBoolean("useCode",false);send("approve",b,true);}));text(page,"登录完成后，请在“更多”确认账号绑定与本地存档归属。",12,"text.secondary");
+            c.addView(button("生成 / 刷新二维码",v->startQrLogin(),true));
+        }else{text(c,loginMethodTitle(),20,"card.text",true);text(c,LOGIN_APPROVE.equals(loginMethod)?"点击登录后，请在 Steam 手机应用批准本次登录；批准后会自动继续。":"点击登录后，请输入 Steam 要求的 Guard 或邮箱验证码。",14,"card.textSecondary");
+            username=edit(c,"Steam 账号",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);password=edit(c,"Steam 密码",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            c.addView(button("登录",v->startPasswordLogin(),true));
+            LinearLayout g=guardCard=card(page);text(g,"Steam 登录验证",16,"card.text",true);guardStatus=text(g,guardPrompt(),14,"card.textSecondary");
+            guardCodeControls=new LinearLayout(requireContext());guardCodeControls.setOrientation(1);g.addView(guardCodeControls,new LinearLayout.LayoutParams(-1,-2));guard=edit(guardCodeControls,"Steam Guard 验证码",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);guardCodeControls.addView(button("提交验证码",v->submitGuardCode(),true));
+            g.addView(guardApprove=cardTextButton("已在 Steam 应用确认",v->confirmMobileApproval()));guarded.add(guardApprove);
+            g.addView(guardCodeSwitch=cardTextButton("改用 Steam Guard 验证码",v->switchToGuardCode()));guarded.add(guardCodeSwitch);
+        }
+        text(page,"登录完成后，请在“更多”确认账号绑定与本地存档归属。",12,"text.secondary");updateGuardViews();
     }
     private void renderMore(){
         subheading("更多设置");text(page,"当前平台："+platformName()+"。每项操作会说明实际范围。",14,"text.secondary");
@@ -171,7 +183,26 @@ public final class CloudFragment extends Fragment {
         page.addView(textButton("刷新备份",v->{Bundle b=base();b.putString("farm",selectedFarm);send("backups",b,true);}));statusText=text(page,lastResult,12,"text.secondary");
     }
     private void subheading(String title){page.addView(textButton("返回存档",v->navigate(LIST)));text(page,title,24,"text.primary",true);}
-    private void openLogin(){passwordMode=false;guardKind="";guardDetail="";navigate(LOGIN);if(connected&&!authenticated)send("qr",base(),true);}
+    private void openLogin(){loginMethod=LOGIN_CHOOSE;navigate(LOGIN);}
+    private static boolean validLoginMethod(String method){return LOGIN_CHOOSE.equals(method)||LOGIN_QR.equals(method)||LOGIN_APPROVE.equals(method)||LOGIN_GUARD.equals(method);}
+    private boolean isCredentialMethod(){return LOGIN_APPROVE.equals(loginMethod)||LOGIN_GUARD.equals(loginMethod);}
+    private String loginMethodTitle(){return LOGIN_QR.equals(loginMethod)?"二维码":LOGIN_APPROVE.equals(loginMethod)?"账号密码 + Approve":LOGIN_GUARD.equals(loginMethod)?"账号密码 + Guard":"选择登录方式";}
+    private void selectLoginMethod(String method){if(!validLoginMethod(method))return;saveScroll();clearSensitive();loginMethod=method;render();}
+    private void startQrLogin(){if(!LOGIN_QR.equals(loginMethod))return;Bundle b=base();b.putBoolean("refresh",true);send("qr",b,true);}
+    private void startPasswordLogin(){
+        if(!isCredentialMethod())return;String name=username==null?"":username.getText().toString().trim(),secret=password==null?"":password.getText().toString();if(name.isEmpty()||secret.isEmpty()){toast("请输入账号与密码");return;}
+        Bundle b=base();b.putString("username",name);b.putString("password",secret);b.putString("loginMethod",loginMethod);password.setText("");
+        if(send("login",b,true)){guardKind="";guardDetail="";}b.remove("password");b.remove("username");updateGuardViews();
+    }
+    private void submitGuardCode(){if(!LOGIN_GUARD.equals(loginMethod)||!isCodeChallenge())return;String code=guard==null?"":guard.getText().toString().trim();if(code.isEmpty()){toast("请输入验证码");return;}Bundle b=base();b.putString("code",code);guard.setText("");send("guard",b,true);b.remove("code");}
+    private void confirmMobileApproval(){if(!LOGIN_APPROVE.equals(loginMethod)||!"DEVICE_CONFIRMATION".equals(guardKind))return;Bundle b=base();b.putBoolean("useCode",false);send("approve",b,true);}
+    private void switchToGuardCode(){if(!LOGIN_APPROVE.equals(loginMethod)||!canUseGuardCode())return;Bundle b=base();b.putBoolean("useCode",true);if(send("approve",b,true))selectLoginMethod(LOGIN_GUARD);}
+    private boolean isCodeChallenge(){return "DEVICE_CODE".equals(guardKind)||"EMAIL_CODE".equals(guardKind);}
+    private void updateGuardViews(){
+        boolean approval=LOGIN_APPROVE.equals(loginMethod)&&"DEVICE_CONFIRMATION".equals(guardKind),code=LOGIN_GUARD.equals(loginMethod)&&isCodeChallenge();
+        if(guardCard!=null)guardCard.setVisibility(approval||code?View.VISIBLE:View.GONE);if(guardCodeControls!=null)guardCodeControls.setVisibility(code?View.VISIBLE:View.GONE);
+        if(guardApprove!=null)guardApprove.setVisibility(approval?View.VISIBLE:View.GONE);if(guardCodeSwitch!=null)guardCodeSwitch.setVisibility(approval&&canUseGuardCode()?View.VISIBLE:View.GONE);if(guardStatus!=null)guardStatus.setText(guardPrompt());
+    }
     private void choosePlatform(){AlertDialog d=new AlertDialog.Builder(requireContext()).setTitle("选择存档平台").setAdapter(adapter(new String[]{"桌面版（desktop）","手机版（mobile）"}),(dialog,which)->{String p=which==1?"mobile":"desktop";if(p.equals(platform))return;saveScroll();platform=p;selectedFarm="";invalidate();pending.clear();latest.clear();screen=LIST;render();refreshList();}).setNegativeButton("取消",null).create();showDialog(d,false);}
 
     private void confirmBind(){
@@ -226,18 +257,23 @@ public final class CloudFragment extends Fragment {
         if(changed){saveScroll();clearSensitive();guardKind="";guardDetail="";pending.clear();latest.clear();invalidate();dismissDialogs();if(authenticated&&LOGIN.equals(screen))screen=LIST;if(!LOGIN.equals(screen))render();if(connected)refreshList();}
         else if(!oldQueue.equals(queue)&&connected&&!listLoading)refreshList();
         if(b.containsKey("guard")){guardKind=b.getString("guard","");guardDetail=b.getString("guardDetail","");}
-        if(b.containsKey("qr")&&qrWanted&&LOGIN.equals(screen)&&!passwordMode&&!authenticated)showQr(b.getString("qr",""));updateStatus();
+        if(b.containsKey("qr")&&qrWanted&&LOGIN.equals(screen)&&LOGIN_QR.equals(loginMethod)&&!authenticated)showQr(b.getString("qr",""));updateStatus();
     }
     private void updateStatus(){
         if(frame==null||theme==null)return;if(accountTitle!=null)accountTitle.setText((authenticated?"Steam 已登录":"Steam 未登录")+(LIST.equals(screen)?(authenticated?(steamId.equals(boundAccount)?" · 已绑定":" · 待绑定"):("unbound".equals(boundAccount)?" · 未绑定":" · 已保留绑定")):""));
         if(accountDetails!=null)accountDetails.setText((authenticated?"SteamID "+steamId:"可先查看本地标准存档")+"\n绑定账号："+("unbound".equals(boundAccount)?"尚未绑定":boundAccount));
         String visibleNote=LIST.equals(screen)&&note.matches("已登录 .+，SteamID [1-9][0-9]{14,19}")?"Steam 已连接":note;
-        if(accountAction!=null)accountAction.setText(authenticated?"账号设置":"登录 Steam");if(statusText!=null)statusText.setText(visibleNote+(busy?"\n正在同步，请勿切换账号或启动下载":""));if(loginStatus!=null)loginStatus.setText(note);if(guardStatus!=null)guardStatus.setText(guardPrompt());
+        if(accountAction!=null)accountAction.setText(authenticated?"账号设置":"登录 Steam");if(statusText!=null)statusText.setText(visibleNote+(busy?"\n正在同步，请勿切换账号或启动下载":""));if(loginStatus!=null)loginStatus.setText(note);updateGuardViews();
         if(queueText!=null)queueText.setText(queue.isEmpty()?"当前没有已记录的待处理快照":queue);if(scheduleText!=null)scheduleText.setText(scheduler);
         if(listSummary!=null){String time=lastListAt==0?"":" · 列表更新 "+DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(lastListAt));listSummary.setText((listLoading?"正在刷新…":listLoaded?(cloudKnown?"已读取本地与云端状态":"仅确认本地状态，云端状态未知"):listMessage)+time);}
         if(refreshButton!=null)refreshButton.setEnabled(connected&&!listLoading);for(Button b:guarded){b.setEnabled(connected&&!busy);b.setAlpha(connected&&!busy?1f:theme.number("disabled",.4f));}
     }
-    private String guardPrompt(){return guardKind.isEmpty()?"如 Steam 要求验证码，请在下方提交；也可先在手机应用确认登录。":"Steam 验证："+guardKind+(guardDetail.isEmpty()?"":"\n"+guardDetail);}
+    private boolean canUseGuardCode(){return "DEVICE_CONFIRMATION".equals(guardKind)&&"canUseCode=true".equals(guardDetail);}
+    private String guardPrompt(){
+        if("DEVICE_CONFIRMATION".equals(guardKind))return "请在 Steam 手机应用确认本次登录。确认后会自动继续，无需再次点击确认按钮。"+(canUseGuardCode()?"也可选择下方“改用 Steam Guard 验证码”。":"");
+        if("DEVICE_CODE".equals(guardKind)||"EMAIL_CODE".equals(guardKind))return ("previousCodeWasIncorrect=true".equals(guardDetail)?"上次验证码不正确，请重新输入。":"")+("DEVICE_CODE".equals(guardKind)?"请输入 Steam 手机应用中的 Steam Guard 验证码。":"请输入 Steam 发送到邮箱的验证码。");
+        return "如 Steam 要求验证码，请在下方提交；手机应用确认成功后会自动继续登录。";
+    }
     private static String farmName(String s){int p=s.lastIndexOf('_');return p>0?s.substring(0,p):s.isEmpty()?"未选择农场":s;}
     private static String presence(Farm f){return(f.local?"本地已有":"本地未发现")+" · "+(!f.known?"云端状态未知":f.cloud?"云端已有":"云端未发现");}
     private static String queueLabel(String s){if("CONFLICT".equals(s))return"需要选择版本";if("ERROR".equals(s))return"同步失败，任务已保留";if("PENDING".equals(s))return"等待同步";if("UNBOUND".equals(s))return"离线快照尚未确认归属";if("STALE".equals(s))return"历史快照已保留，需从当前存档重新比较";if("DONE".equals(s))return"已记录的快照任务已完成";return"";}

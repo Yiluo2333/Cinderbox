@@ -6,6 +6,7 @@ import com.sync.cinderbox.cloud.core.RemoteFile
 import com.sync.cinderbox.cloud.core.RemoteStore
 import com.sync.cinderbox.cloud.network.steam.AuthState
 import com.sync.cinderbox.cloud.network.steam.AuthAttemptKind
+import com.sync.cinderbox.cloud.network.steam.CredentialConfirmationMode
 import com.sync.cinderbox.cloud.network.steam.SteamAuthenticator
 import com.sync.cinderbox.cloud.network.steam.SteamClientManager
 import com.sync.cinderbox.cloud.network.steam.SteamCloudService
@@ -137,6 +138,15 @@ class NetworkFacade(context: Context, isolatedStateRoot: File, private val liste
     fun login(username: String, password: String) {
         require(username.isNotBlank() && password.isNotEmpty()) { "Username and password are required" }
         startLogin(AuthAttemptKind.CREDENTIALS, replace = true) { auth.login(username.trim(), password) }
+    }
+    fun login(username: String, password: String, confirmationMethod: String) {
+        require(username.isNotBlank() && password.isNotEmpty()) { "请输入账号与密码" }
+        val mode = when (confirmationMethod) {
+            "approve" -> CredentialConfirmationMode.APPROVE
+            "guard" -> CredentialConfirmationMode.GUARD
+            else -> throw IllegalArgumentException("请选择二维码、Approve 或 Guard 登录方式")
+        }
+        startLogin(AuthAttemptKind.CREDENTIALS, replace = true) { auth.login(username.trim(), password, mode) }
     }
     /** Opening/reopening the page reuses its live challenge; it is not a new login. */
     fun loginQr() = requestQr(false)

@@ -21,7 +21,7 @@ BUILD = ROOT / "build/fragment-text-button-validation"
 
 def helper_methods(source):
     methods = []
-    for match in re.finditer(r"    private Button (?:textButton|cardTextButton)\(", source):
+    for match in re.finditer(r"    private (?:Button|String|boolean) (?:textButton|cardTextButton|guardPrompt|canUseGuardCode)\(", source):
         start = match.start()
         opening = source.index("{", match.end())
         depth = 1
@@ -66,6 +66,7 @@ import java.util.*;
 
 public class CloudFragmentTextButtonTest {
  private CloudTheme theme;
+ private String guardKind="",guardDetail="";
  static int checks;
  private Button button(String title,View.OnClickListener listener,boolean protect){
   Button b=new Button();b.title=title;b.listener=listener;b.protect=protect;return b;
@@ -96,6 +97,21 @@ __HELPERS__
    assets++;
   }
   check(assets==15,"all 15 original themes exercised");
+  check(!f.canUseGuardCode(),"no verification request hides code switch");
+  f.guardKind="DEVICE_CONFIRMATION";f.guardDetail="canUseCode=true";
+  check(f.canUseGuardCode(),"mobile confirmation with fallback offers code switch");
+  check(f.guardPrompt().contains("确认后会自动继续")&&f.guardPrompt().contains("改用 Steam Guard 验证码"),"mobile prompt explains automatic continuation and optional fallback");
+  check(!f.guardPrompt().contains("canUseCode"),"mobile prompt does not expose protocol detail");
+  f.guardDetail="canUseCode=false";
+  check(!f.canUseGuardCode()&&!f.guardPrompt().contains("改用 Steam Guard 验证码"),"mobile confirmation without fallback hides code switch and suggestion");
+  f.guardKind="DEVICE_CODE";f.guardDetail="previousCodeWasIncorrect=true";
+  check(!f.canUseGuardCode()&&f.guardPrompt().contains("上次验证码不正确")&&f.guardPrompt().contains("Steam 手机应用"),"switching to app code removes mobile fallback and explains retry");
+  f.guardKind="EMAIL_CODE";f.guardDetail="previousCodeWasIncorrect=false";
+  check(!f.canUseGuardCode()&&f.guardPrompt().contains("邮箱")&&!f.guardPrompt().contains("上次验证码不正确"),"email code uses email instruction without stale app approval");
+  f.guardKind="";f.guardDetail="canUseCode=true";
+  check(!f.canUseGuardCode()&&!f.guardPrompt().contains("canUseCode"),"leaving verification hides stale switch and raw detail");
+  f.guardKind="UNKNOWN";
+  check(!f.canUseGuardCode()&&!f.guardPrompt().contains("UNKNOWN"),"unknown guard uses safe generic instruction");
   System.out.println("PASS CloudFragmentTextButtons: "+checks+" assertions, "+assets+" original APK themes, exact extracted helpers/page app.icon/card accent/default appearances");
  }
 }
@@ -124,9 +140,11 @@ def main():
     # All named card parents retain the card-specific helper, including dynamic backups.
     direct_card = re.findall(r"\b(?:a|c|g|r)\.addView\(textButton\(", source)
     assert not direct_card, "A card surface still uses the page text-button color"
-    assert len(re.findall(r"\b(?:a|c|g|r)\.addView\(cardTextButton\(", source)) == 12, "Review changed card text-button call sites"
+    assert len(re.findall(r"\b(?:a|c|g|r)\.addView\((?:(?:guardCodeSwitch|guardApprove)=)?cardTextButton\(", source)) == 14, "Review changed card text-button call sites"
+    assert 'b.putBoolean("useCode",true);if(send("approve",b,true))selectLoginMethod(LOGIN_GUARD);' in source, "Allowed code fallback must request useCode and open Guard without another credential login"
+    assert 'guardCodeSwitch.setVisibility(approval&&canUseGuardCode()?View.VISIBLE:View.GONE)' in source, "Code switch must follow the active credential guard request"
     assert 'logout.setTextColor(theme.color("dialog.destructive"))' in source, "Logout destructive override must remain"
-    print("PASS CloudFragmentTextButtonCallsites: 12 card call sites and destructive logout override")
+    print("PASS CloudFragmentTextButtonCallsites: 14 card call sites, three login choices, guard code fallback wiring and destructive logout override")
     (BUILD / "source-binding.json").write_text(json.dumps({"fragment_sha256": hashlib.sha256(SOURCE.read_bytes()).hexdigest(), "helpers_sha256": hashlib.sha256(helpers.encode()).hexdigest(), "theme_sha256": hashlib.sha256(theme_test.SOURCE.read_bytes()).hexdigest()}, indent=2) + "\n", encoding="utf-8")
 
 

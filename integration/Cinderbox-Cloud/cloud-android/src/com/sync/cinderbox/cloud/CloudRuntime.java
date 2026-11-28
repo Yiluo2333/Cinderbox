@@ -26,6 +26,8 @@ final class CloudRuntime {
     volatile String note="正在恢复云会话";volatile boolean busy;
     private static final class AccountName {final String account,name;AccountName(String id,String value){account=id==null?"":id;name=value==null?"":value;}}
     private volatile AccountName accountName=new AccountName("","");
+    private static final class GuardRequest {final String kind,detail;GuardRequest(String k,String d){kind=k==null?"":k;detail=d==null?"":d;}}
+    private volatile GuardRequest guardRequest=new GuardRequest("","");
     private CloudRuntime(Context c){
         context=c;
         db=new SQLiteOpenHelper(c,"cloud-delivery.db",null,2){
@@ -40,11 +42,11 @@ final class CloudRuntime {
             }
         }.getWritableDatabase();
         network=new NetworkFacade(c,new File(CloudPaths.state(c),"session"),new NetworkFacade.Listener(){
-            public void onState(String s,String m){note=m;event();}
-            public void onAuth(String id,String name){accountName=new AccountName(id,name);note="已登录 "+name+"，SteamID "+id;event();schedule(c,false);}
-            public void onGuard(String kind,String detail){Bundle b=status();b.putString("guard",kind);b.putString("guardDetail",detail);broadcast(b);}
+            public void onState(String s,String m){guardRequest=new GuardRequest("","");note=m;event();}
+            public void onAuth(String id,String name){guardRequest=new GuardRequest("","");accountName=new AccountName(id,name);note="已登录 "+name+"，SteamID "+id;event();schedule(c,false);}
+            public void onGuard(String kind,String detail){guardRequest=new GuardRequest(kind,detail);event();}
             public void onQr(String url){Bundle b=status();b.putString("qr",url);broadcast(b);}
-            public void onError(String code,String message){note=code+"："+message;event();}
+            public void onError(String code,String message){guardRequest=new GuardRequest("","");note=code+"："+message;event();}
         });
         network.restoreSession();schedule(c,true);
     }
@@ -57,6 +59,7 @@ final class CloudRuntime {
     Bundle status(){
         Bundle b=CloudIpc.result("status","OK",note);String id=network==null?"":network.getSteamId(),owner=currentAccount();AccountName display=accountName;
         b.putString("steamId",id==null?"":id);b.putString("boundAccount",owner);b.putString("account",owner);b.putString("platform","");b.putString("farm","");b.putString("accountName",id!=null&&id.equals(display.account)?display.name:"");b.putString("steamName",id!=null&&id.equals(display.account)?display.name:"");b.putBoolean("authenticated",network!=null&&network.isAuthenticated());b.putBoolean("busy",busy);
+        GuardRequest verification=guardRequest;b.putString("guard",verification.kind);b.putString("guardDetail",verification.detail);
         String query=account(owner)?"SELECT state,COUNT(*) FROM snapshots WHERE account=? AND state!='DONE' GROUP BY state":"SELECT state,COUNT(*) FROM snapshots WHERE account=? AND state='UNBOUND' GROUP BY state";
         synchronized(db){try(Cursor row=db.rawQuery(query,new String[]{owner})){StringBuilder s=new StringBuilder();while(row.moveToNext())s.append(row.getString(0)).append(": " ).append(row.getInt(1)).append("  ");b.putString("queue",s.toString());}}
         b.putString("scheduler",schedulerStatus(context));
@@ -199,10 +202,12 @@ final class CloudRuntime {
         requireExpectedAccount(b);
         if("scheduleRetry".equals(op)){boolean periodic=schedule(context,true),once=schedule(context,false);return CloudIpc.result(op,periodic&&once?"OK":"ERROR",schedulerStatus(context));}
         if("login".equals(op)||"qr".equals(op)||"guard".equals(op)||"approve".equals(op)||"logout".equals(op)){
+            String loginMethod="approve";if("login".equals(op)){if(b.containsKey("loginMethod"))loginMethod=b.getString("loginMethod");if(!"approve".equals(loginMethod)&&!"guard".equals(loginMethod))return CloudIpc.result(op,"ERROR","不支持的 Steam 登录验证方式，请重新选择 Approve 或 Guard");}
             FileLock lock=idleLock();try{for(String platform:new String[]{"desktop","mobile"})recoverAllScopes(platform);
-                if("login".equals(op))network.login(b.getString("username",""),b.getString("password",""));
-                if("qr".equals(op)){if(b.getBoolean("refresh",false))network.refreshLoginQr();else network.loginQr();}if("guard".equals(op))network.submitGuard(b.getString("code",""));
-                if("approve".equals(op))network.approveDevice(b.getBoolean("useCode",false));if("logout".equals(op))network.logout();
+                if("login".equals(op))network.login(b.getString("username",""),b.getString("password",""),loginMethod);
+                if("qr".equals(op)){if(b.getBoolean("refresh",false))network.refreshLoginQr();else network.loginQr();}
+                if("guard".equals(op)&&!network.submitGuard(b.getString("code","")))return CloudIpc.result(op,"ERROR","当前没有等待提交的 Steam Guard 验证码，请查看最新登录状态或重新登录");
+                if("approve".equals(op)&&!network.approveDevice(b.getBoolean("useCode",false)))return CloudIpc.result(op,"ERROR",b.getBoolean("useCode",false)?"当前无法切换 Steam Guard 验证码，请查看最新登录状态或重新登录":"当前没有等待手机确认的 Steam 登录，请查看最新登录状态或重新登录");if("logout".equals(op))network.logout();
             }finally{CloudPaths.unlock(lock);}
             return CloudIpc.result(op,"OK","请求已提交，请查看登录状态");
         }
