@@ -110,6 +110,9 @@ class OriginalCloudManifestTests(unittest.TestCase):
             self.assertEqual(value(node, 'process'), ':cloud')
             self.assertEqual(node.children, [])
             self.assertIsNone(value(node, 'enabled'))  # Default enabled; no hidden disabled component.
+            if suffix=='CloudService':
+                self.assertEqual(value(node,'foregroundServiceType'),1)
+                self.assertEqual(node.attribute('foregroundServiceType').data_type,axml.TYPE_INT_HEX)
         self.assertEqual(set(self.report['components']), set(added))
 
     def test_component_privacy_and_jobservice_bind_permission(self):
@@ -136,7 +139,9 @@ class OriginalCloudManifestTests(unittest.TestCase):
         perms = [value(n, 'name') for n in self.after.root.children if n.tag == 'uses-permission']
         self.assertEqual(perms.count('android.permission.RECEIVE_BOOT_COMPLETED'), 1)
         old_perms = [value(n, 'name') for n in self.before.root.children if n.tag == 'uses-permission']
-        self.assertEqual(Counter(perms), Counter(old_perms) + Counter({'android.permission.RECEIVE_BOOT_COMPLETED': 1}))
+        required={'android.permission.'+p for p in ('RECEIVE_BOOT_COMPLETED','FOREGROUND_SERVICE','FOREGROUND_SERVICE_DATA_SYNC','WAKE_LOCK')}
+        self.assertTrue(required.issubset(perms))
+        self.assertEqual(Counter(perms), Counter(old_perms) + Counter({p:1 for p in required-set(old_perms)}))
 
     def test_provider_metadata_and_original_chunks_unchanged(self):
         for tag in ('provider', 'meta-data'):

@@ -16,6 +16,7 @@ internal enum class AuthAttemptKind {
 }
 
 internal data class AuthAttemptToken(val id: Long, val kind: AuthAttemptKind, val job: Job)
+internal data class AuthAttemptCancellation(val attempt: AuthAttemptToken?)
 
 internal class AuthAttemptCoordinator {
     private val lock = Any()
@@ -68,6 +69,17 @@ internal class AuthAttemptCoordinator {
         }
         cancelled?.job?.cancel(CancellationException("Authentication attempt cancelled"))
         return cancelled
+    }
+
+    /** Serialize a UI lifetime cancellation with both tryBegin and successful logon. */
+    fun cancelPending(canCancel: () -> Boolean, cancelWaiting: () -> Unit): AuthAttemptCancellation? {
+        val result = synchronized(lock) {
+            if (!canCancel()) return@synchronized null
+            cancelWaiting()
+            AuthAttemptCancellation(active.also { active = null })
+        }
+        result?.attempt?.job?.cancel(CancellationException("Authentication lifetime ended"))
+        return result
     }
 }
 

@@ -160,6 +160,10 @@ class SteamAuthenticator(context: Context, private val manager: SteamClientManag
         env.cancels.incrementAndGet(); activeJob.get()?.cancel()
         manager.isLoggedIn = false; authState.value = AuthState.Idle
     }
+    fun cancelPendingLogin(cancelWaiting: () -> Unit): Boolean {
+        if (authState.value is AuthState.LoggedIn) return false
+        cancelWaiting(); cancelLogin(); return true
+    }
     fun logout() {
         env.logouts.incrementAndGet(); cancelLogin()
         store.saved = false; store.steamId = 0L; store.username = null
@@ -417,6 +421,52 @@ fun main(args: Array<String>) = runBlocking {
             v(!t.f.isBusy() && t.e.cancels.get() == 0, "Unknown method altered login state")
         } }
     }
+    if ("--include-background-cancel-cases" in args) {
+        case("background_cancel_active_auth_without_logout") { fixture { t ->
+            val p=t.e.plan(Plan("background-cancel","CREDENTIALS",AuthState.WaitingForDeviceConfirmation(false)))
+            explicitCredentials(t.f,"approve");waitFor(p.started)
+            v(t.f.cancelPendingLogin(),"Foreground lifetime did not cancel pending auth");waitFor(p.finished)
+            v(t.e.cancels.get()==1&&t.e.logouts.get()==0,"Foreground cancellation called logout or duplicated cancel")
+            v(!t.f.isBusy()&&!t.f.isAuthenticated(),"Cancelled authentication remains busy/authenticated")
+            v(!t.f.cancelPendingLogin(),"Ended authentication cancelled twice")
+        } }
+        case("background_cancel_saved_restore_preserves_token") { fixture(true) { t ->
+            val p=t.e.plan(Plan("background-resume","RESUME_SESSION"));t.f.restoreSession();waitFor(p.started)
+            v(t.f.cancelPendingLogin(),"Saved-session pending restore was not cancelled");waitFor(p.finished)
+            v(t.f.hasSavedSession()&&t.e.store.steamId==STEAM_ID,"Cancellation erased persisted session identity/token")
+            v(t.e.logouts.get()==0,"Cancellation logged out saved session")
+        } }
+        case("background_cancel_replacement_waiting_cleanup_never_starts") { fixture { t ->
+            val old=t.e.plan(Plan("background-old","QR",blockCleanup=true));t.f.loginQr();waitFor(old.started)
+            val next=t.e.plan(Plan("background-next","CREDENTIALS"));explicitCredentials(t.f,"approve");waitFor(old.cleanupEntered)
+            v(t.f.cancelPendingLogin(),"Queued replacement cancellation declined")
+            old.cleanupRelease.complete(Unit);waitFor(old.finished);settled(t.f);delay(25)
+            v(!next.started.isCompleted,"Cancelled replacement began after old cleanup")
+            v(t.e.starts==listOf("QR"),"Cancelled replacement crossed auth boundary")
+            v(t.e.logouts.get()==0,"Queued cancellation logged out")
+        } }
+        case("background_cancel_cannot_disconnect_just_completed_session") { fixture { t ->
+            val p=loggedIn(t,true);waitFor(p.cleanupEntered)
+            v(!t.f.cancelPendingLogin(),"Completed login was cancelled during coroutine cleanup")
+            v(t.f.isAuthenticated()&&t.f.hasSavedSession(),"Completed session disconnected or token lost")
+            v(t.e.cancels.get()==0&&t.e.logouts.get()==0,"Successful login unexpectedly cancelled/logged out")
+            p.cleanupRelease.complete(Unit);waitFor(p.finished)
+        } }
+        case("background_cancel_during_disconnected_transfer_is_safe_noop") { fixture { t ->
+            val p=loggedIn(t);waitFor(p.finished);val transfer=t.e.transfer(Transfer())
+            val executor=Executors.newSingleThreadExecutor();val future=executor.submit<List<*>>{t.f.listFarmFiles()}
+            try {
+                waitFor(transfer.started);t.e.manager.isLoggedIn=false;t.e.auth.authState.value=AuthState.Idle
+                v(!t.f.cancelPendingLogin(),"Lifetime cancelled an active disconnected transfer")
+                v(t.e.cancels.get()==0&&t.e.logouts.get()==0,"Transfer cancellation affected auth/session")
+                v(t.f.hasSavedSession(),"Disconnected transfer cancellation erased session")
+            } finally {transfer.release.complete(Unit);runCatching{future.get(5,TimeUnit.SECONDS)};executor.shutdownNow()}
+        } }
+        case("background_cancel_idle_is_safe_noop") { fixture(true) { t ->
+            v(!t.f.cancelPendingLogin(),"Idle session treated as active auth")
+            v(t.f.hasSavedSession()&&t.e.cancels.get()==0&&t.e.logouts.get()==0,"Idle cancellation changed saved session")
+        } }
+    }
     val ok = results.all { it.ok }
     println("{\"ok\":" + ok + ",\"assertions\":" + assertions + ",\"cases\":[" + results.joinToString(",") {
         "{\"name\":" + q(it.name) + ",\"ok\":" + it.ok + ",\"assertions\":" + it.assertions + ",\"message\":" + q(it.message) + "}"
@@ -449,6 +499,7 @@ def main():
     parser.add_argument('--label', default='current')
     parser.add_argument('--allow-failures', action='store_true')
     parser.add_argument('--include-mode-cases', action='store_true', help='Add explicit Approve/Guard Facade routing coverage')
+    parser.add_argument('--include-background-cancel-cases', action='store_true', help='Add auth-lifetime cancellation and session-preservation coverage')
     args = parser.parse_args()
     if not re.fullmatch(r'[a-zA-Z0-9_-]{1,64}', args.label): parser.error('Invalid output label')
     source = args.source.resolve()
@@ -474,12 +525,14 @@ def main():
               'real_network': False, 'android_device': False, 'synthetic_auth_dependencies': True,
               'synthetic_cloud_transfer': True, 'compile_command': compile_cmd,
               'runner_sha256': sha256(Path(__file__)), 'explicit_mode_cases': args.include_mode_cases,
+              'background_cancel_cases': args.include_background_cancel_cases,
               'timeout_scope': 'Facade handles a real short coroutine timeout from synthetic auth; production five-minute elapsed deadline not exercised'}
     if compiled.returncode == 0:
         for record in inputs:
             if sha256(record['path']) != record['sha256']: raise RuntimeError('Source changed during compilation; rerun')
         run_cmd = [str(JDK / 'bin/java.exe'), '-cp', os.pathsep.join(map(str, [jar, *runtime])), 'review.HarnessKt']
         if args.include_mode_cases: run_cmd.append('--include-mode-cases')
+        if args.include_background_cancel_cases: run_cmd.append('--include-background-cancel-cases')
         result = command(run_cmd, output / 'run.log', timeout=60)
         report.update(run_command=run_cmd, run_exit_code=result.returncode, compiled_jar_sha256=sha256(jar))
         lines = [line for line in result.stdout.splitlines() if line.startswith('{"ok":')]

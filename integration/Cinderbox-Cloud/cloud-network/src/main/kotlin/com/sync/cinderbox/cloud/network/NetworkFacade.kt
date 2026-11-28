@@ -173,6 +173,16 @@ class NetworkFacade(context: Context, isolatedStateRoot: File, private val liste
         authenticatedId = null
     }
 
+    /** Foreground-auth lifetime ended. Never interrupt a transfer or a session that just won. */
+    fun cancelPendingLogin(): Boolean = synchronized(stateLock) {
+        if (closed || activeOperations > 0 || isAuthenticated() || auth.authState.value is AuthState.LoggedIn) return false
+        val pending = loginJob?.takeIf { it.isActive } ?: return false
+        if (!auth.cancelPendingLogin { pending.cancel() }) return false
+        if (loginJob === pending) { loginJob = null; loginKind = null }
+        authenticatedId = null
+        true
+    }
+
     fun logout() = synchronized(stateLock) {
         check(activeOperations == 0) { "Cannot change accounts during a cloud transfer" }
         loginJob?.cancel()

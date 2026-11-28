@@ -60,6 +60,8 @@ final class CloudRuntime {
         Bundle b=CloudIpc.result("status","OK",note);String id=network==null?"":network.getSteamId(),owner=currentAccount();AccountName display=accountName;
         b.putString("steamId",id==null?"":id);b.putString("boundAccount",owner);b.putString("account",owner);b.putString("platform","");b.putString("farm","");b.putString("accountName",id!=null&&id.equals(display.account)?display.name:"");b.putString("steamName",id!=null&&id.equals(display.account)?display.name:"");b.putBoolean("authenticated",network!=null&&network.isAuthenticated());b.putBoolean("busy",busy);
         GuardRequest verification=guardRequest;b.putString("guard",verification.kind);b.putString("guardDetail",verification.detail);
+        b.putBoolean("localAccountDesktopConfirmed",account(owner)&&owner.equals(liveOwner("desktop")));
+        b.putBoolean("localAccountMobileConfirmed",account(owner)&&owner.equals(liveOwner("mobile")));
         String query=account(owner)?"SELECT state,COUNT(*) FROM snapshots WHERE account=? AND state!='DONE' GROUP BY state":"SELECT state,COUNT(*) FROM snapshots WHERE account=? AND state='UNBOUND' GROUP BY state";
         synchronized(db){try(Cursor row=db.rawQuery(query,new String[]{owner})){StringBuilder s=new StringBuilder();while(row.moveToNext())s.append(row.getString(0)).append(": " ).append(row.getInt(1)).append("  ");b.putString("queue",s.toString());}}
         b.putString("scheduler",schedulerStatus(context));
@@ -191,21 +193,24 @@ final class CloudRuntime {
         }finally{busy=false;event();}
     }
     void queueState(String id,String state,String message){ContentValues v=new ContentValues();v.put("state",state);v.put("error",message==null?"":message);synchronized(db){db.update("snapshots",v,"id=?",new String[]{id});}}
-    void handle(Bundle args,Messenger reply){
+    void handle(Bundle args,Messenger reply){handle(args,reply,()->true,Runnable::run,()->{});}
+    void handle(Bundle args,Messenger reply,java.util.function.BooleanSupplier admission,java.util.function.Consumer<Runnable> authenticationStart,Runnable completed){
         final Bundle request=args==null?new Bundle():new Bundle(args);String op=request.getString("op","status");
         if("subscribe".equals(op)){observe(reply);return;}
         if("unsubscribe".equals(op)){unobserve(reply);CloudIpc.send(reply,CloudIpc.RESPONSE,responseContext(CloudIpc.result(op,"OK","已取消状态订阅"),request));return;}
         if("status".equals(op)){Bundle answer;try{requireExpectedAccount(request);answer=status();}catch(IOException e){answer=CloudIpc.result(op,"ERROR",e.getMessage());}CloudIpc.send(reply,CloudIpc.RESPONSE,responseContext(answer,request));return;}
-        work.execute(()->{Bundle answer;try{answer=execute(op,request);}catch(Exception e){String message=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();answer=CloudIpc.result(op,"ERROR",message);if(!(e instanceof AccountContextException)){note=message;schedule(context,false);}}CloudIpc.send(reply,CloudIpc.RESPONSE,responseContext(answer,request));event();});
+        work.execute(()->{try{Bundle answer;try{if(!admission.getAsBoolean())throw new IOException("Steam 登录请求已取消或过期，请重新点击登录");answer=execute(op,request,authenticationStart);}catch(Exception e){String message=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();answer=CloudIpc.result(op,"ERROR",message);if(!(e instanceof AccountContextException)){note=message;schedule(context,false);}}CloudIpc.send(reply,CloudIpc.RESPONSE,responseContext(answer,request));event();}finally{completed.run();}});
     }
-    private Bundle execute(String op,Bundle b)throws Exception {
+    private Bundle execute(String op,Bundle b)throws Exception {return execute(op,b,Runnable::run);}
+    private Bundle execute(String op,Bundle b,java.util.function.Consumer<Runnable> authenticationStart)throws Exception {
         requireExpectedAccount(b);
         if("scheduleRetry".equals(op)){boolean periodic=schedule(context,true),once=schedule(context,false);return CloudIpc.result(op,periodic&&once?"OK":"ERROR",schedulerStatus(context));}
         if("login".equals(op)||"qr".equals(op)||"guard".equals(op)||"approve".equals(op)||"logout".equals(op)){
             String loginMethod="approve";if("login".equals(op)){if(b.containsKey("loginMethod"))loginMethod=b.getString("loginMethod");if(!"approve".equals(loginMethod)&&!"guard".equals(loginMethod))return CloudIpc.result(op,"ERROR","不支持的 Steam 登录验证方式，请重新选择 Approve 或 Guard");}
             FileLock lock=idleLock();try{for(String platform:new String[]{"desktop","mobile"})recoverAllScopes(platform);
-                if("login".equals(op))network.login(b.getString("username",""),b.getString("password",""),loginMethod);
-                if("qr".equals(op)){if(b.getBoolean("refresh",false))network.refreshLoginQr();else network.loginQr();}
+                final String selectedMethod=loginMethod;
+                if("login".equals(op))authenticationStart.accept(()->network.login(b.getString("username",""),b.getString("password",""),selectedMethod));
+                if("qr".equals(op))authenticationStart.accept(()->{if(b.getBoolean("refresh",false))network.refreshLoginQr();else network.loginQr();});
                 if("guard".equals(op)&&!network.submitGuard(b.getString("code","")))return CloudIpc.result(op,"ERROR","当前没有等待提交的 Steam Guard 验证码，请查看最新登录状态或重新登录");
                 if("approve".equals(op)&&!network.approveDevice(b.getBoolean("useCode",false)))return CloudIpc.result(op,"ERROR",b.getBoolean("useCode",false)?"当前无法切换 Steam Guard 验证码，请查看最新登录状态或重新登录":"当前没有等待手机确认的 Steam 登录，请查看最新登录状态或重新登录");if("logout".equals(op))network.logout();
             }finally{CloudPaths.unlock(lock);}
@@ -219,6 +224,7 @@ final class CloudRuntime {
         if("adopt".equals(op)){FileLock lock=idleLock();try{requireBound();for(String platform:new String[]{"desktop","mobile"})recoverAllScopes(platform);ingest();ContentValues values=new ContentValues();values.put("account",bound());values.put("generation",context.getSharedPreferences("cloud-binding",0).getLong("generation",0));values.put("state","PENDING");synchronized(db){db.update("snapshots",values,"account=? AND state=?",new String[]{"unbound","UNBOUND"});}}finally{CloudPaths.unlock(lock);}schedule(context,false);return CloudIpc.result(op,"OK","已将未绑定离线快照归属当前账号");}
         if("wake".equals(op)){ingest();schedule(context,false);return CloudIpc.result(op,"OK","已持久保留快照任务");}
         if("retry".equals(op)){drain();return CloudIpc.result(op,"OK","已重试待同步快照。冲突任务需先人工解决。");}
+        if("saveDetails".equals(op))return saveDetails(b);
         String platform=b.getString("platform","desktop");CloudPaths.saves(platform);
         if("claim".equals(op)){FileLock lock=idleLock();try{requireBound();String id=network.getSteamId();if(!account(id)||!Objects.equals(id,b.getString("steamId")))throw new IOException("账号已变化，请重新确认本地存档归属");recoverAllScopes(platform);setLiveOwner(platform,id);CloudPaths.context(context,platform);}finally{CloudPaths.unlock(lock);}return CloudIpc.result(op,"OK","已明确确认当前平台本地存档属于绑定账号；历史快照及旧账号任务未转移");}
         if("import".equals(op)){FileLock lock=CloudPaths.lock(context);if(lock==null)throw new IOException("游戏运行中禁止导入");try{recoverAllScopes(platform);CloudPaths.importOriginal(platform);setLiveOwner(platform,"unbound");}finally{CloudPaths.unlock(lock);}return CloudIpc.result(op,"OK","原 Saves 已按标准文件复制，原文件未修改；同步前请确认本地存档归属");}
@@ -240,6 +246,26 @@ final class CloudRuntime {
             finally{busy=false;CloudPaths.unlock(lock);schedule(context,false);}
         }
         throw new IOException("不支持的云操作");
+    }
+    /** Viewing never calls sync/recovery/import and never changes live save bytes or a baseline. */
+    private Bundle saveDetails(Bundle request){
+        FileLock lock=null;boolean viewing=false;
+        try{
+            String platform=request.getString("platform","desktop"),farm=request.getString("farm",""),source=request.getString("source","local");
+            if(!safe(farm))throw new IOException("请先选择一个有效存档");
+            if(!"local".equals(source)&&!"cloud".equals(source))throw new IOException("请选择查看本地存档或云端存档");
+            File saves=new File(CloudPaths.platform(platform),"SavesCloud");
+            lock=CloudPaths.lock(context);if(lock==null)throw new IOException("请先退出游戏，再查看存档内容");
+            busy=true;viewing=true;event();SaveDetailsParser.Data data;
+            if("cloud".equals(source)){requireBound();if(!connected())throw new IOException("当前没有网络，请联网后查看云端存档");data=SaveDetailsReader.cloud(remote(),farm);}
+            else data=SaveDetailsReader.local(saves,farm);
+            Bundle out=CloudIpc.result("saveDetails","OK","只读查看，不会修改或同步存档");
+            out.putString("detailsSource",source);out.putString("detailsTitle",data.title);
+            ArrayList<Bundle> sections=new ArrayList<>();
+            for(SaveDetailsParser.Section section:data.sections){Bundle item=new Bundle();item.putString("key",section.key);item.putString("title",section.title);item.putBoolean("truncated",section.truncated);ArrayList<Bundle> rows=new ArrayList<>();for(SaveDetailsParser.Row row:section.rows){Bundle value=new Bundle();value.putString("label",row.label);value.putString("value",row.value);rows.add(value);}item.putParcelableArrayList("rows",rows);sections.add(item);}
+            out.putParcelableArrayList("sections",sections);return out;
+        }catch(Exception error){String message=error.getMessage();if(message==null||message.isEmpty()||message.charAt(0)<128)message="暂时无法读取存档，请检查文件和网络后重试";return CloudIpc.result("saveDetails","ERROR",message);}
+        finally{if(viewing)busy=false;CloudPaths.unlock(lock);}
     }
     private void markReconciled(String platform,Collection<String> farms){ContentValues done=new ContentValues();done.put("state","DONE");done.put("error","由已完成的本地同步或恢复取代");synchronized(db){for(String farm:farms)db.update("snapshots",done,"account=? AND platform=? AND farm=? AND state!='UNBOUND'",new String[]{bound(),platform,farm});}}
     private long sourceFence(String platform,String farm)throws IOException {synchronized(db){try(Cursor c=db.rawQuery("SELECT COALESCE(MAX(sequence),0) FROM snapshots WHERE account=? AND platform=? AND farm=?",new String[]{bound(),platform,farm})){if(!c.moveToFirst())throw new IOException("无法读取持久快照水位");return c.getLong(0);}}}

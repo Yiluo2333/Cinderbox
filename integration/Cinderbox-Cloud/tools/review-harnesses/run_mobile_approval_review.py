@@ -193,7 +193,7 @@ data class Result(val name:String,val ok:Boolean,val assertions:Int,val message:
 val results=mutableListOf<Result>()
 suspend fun case(name:String,body:suspend ()->Unit){val before=assertions;try{body();results+=Result(name,true,assertions-before,"ok")}catch(e:Exception){results+=Result(name,false,assertions-before,e.javaClass.simpleName+": "+e.message)}}
 fun q(s:String)="\""+s.replace("\\","\\\\").replace("\"","\\\"").replace("\n","\\n").replace("\r","\\r")+"\""
-fun main()=runBlocking {
+fun main(args:Array<String>)=runBlocking {
  case("phone_only_approval_automatically_completes_public_login") {fixture {t->
   val job=login(t);waiting(t);eventually("No poll before app confirmation"){t.e.polls.get()>0};v(!t.s.hasSession(),"Saved tokens before Steam logon");t.e.phoneApproved=true;completed(t,job);v(t.e.credentialsSeen,"Public credentials did not reach begin session");v(t.s.username=="synthetic-account"&&t.s.steamId==76561198000000001L&&t.s.cellId==7,"Completed logon identity not stored");v(t.e.maxPolls.get()==1,"Concurrent poll futures")
  }}
@@ -328,6 +328,60 @@ fun main()=runBlocking {
   withTimeout(900){first.join()};v(t.e.activePolls.get()==0&&t.e.cleanupFinished.get()==1,"Cancelled SDK child cleanup leaked")
   t.e.pollDelay=15;t.e.phoneApproved=true;completed(t,login(t));v(t.e.maxPolls.get()==1,"Retry overlapped cancelled SDK child")
  }}
+ if("--include-background-cancel-cases" in args){
+  case("foreground_cancel_mobile_poll_preserves_existing_saved_bytes") {fixture {t->
+   val job=login(t);waiting(t);eventually("Poll not started"){t.e.activePolls.get()==1}
+   t.s.username="old-synthetic";t.s.refreshToken="old-synthetic-refresh";t.s.steamId=76561198000000009L
+   var cancelWaiting=0
+   v(t.a.cancelPendingLogin{cancelWaiting++;job.cancel()},"Pending mobile login cancellation rejected")
+   withTimeout(900){job.join()};eventually("Cancel leaked poll"){t.e.activePolls.get()==0}
+   v(cancelWaiting==1,"Queued job not cancelled exactly once")
+   v(t.s.username=="old-synthetic"&&t.s.refreshToken=="old-synthetic-refresh"&&t.s.steamId==76561198000000009L,"Lifetime cancellation changed saved token/identity")
+   v(t.a.authState.value is AuthState.Idle&&!t.m.isLoggedIn,"Cancelled login remains active")
+  }}
+  case("foreground_cancel_during_logon_rejects_late_success") {fixture {t->
+   t.e.phoneApproved=true;t.e.holdLogon=true;val job=login(t)
+   eventually("Pending token logon not reached"){t.a.authState.value is AuthState.LoggingIn}
+   v(t.a.cancelPendingLogin{job.cancel()},"Pending logon cancellation rejected");withTimeout(900){job.join()}
+   t.m.callbackMgr.emit(LoggedOnCallback());delay(15)
+   v(!t.s.hasSession()&&!t.m.isLoggedIn,"Late cancelled success stored a session")
+   v(t.a.authState.value is AuthState.Idle,"Late callback resurrected cancelled auth")
+  }}
+  case("foreground_cancel_after_success_preserves_live_session") {fixture {t->
+   t.e.phoneApproved=true;val job=login(t);completed(t,job);var cancelled=0
+   v(!t.a.cancelPendingLogin{cancelled++;job.cancel()},"Completed logon incorrectly cancelled")
+   v(cancelled==0,"Success-winning cancellation called waiting-job cancellation")
+   v(t.a.authState.value is AuthState.LoggedIn&&t.m.isLoggedIn,"Success-winning cancellation disconnected account")
+   v(t.s.refreshToken=="synthetic-refresh"&&t.s.accessToken=="synthetic-access","Success-winning cancellation changed saved tokens")
+  }}
+  case("coordinator_cancel_before_queued_begin_revokes_job") {
+   val c=AuthAttemptCoordinator();val job=Job();var waiting=0
+   val result=c.cancelPending({true},{waiting++;job.cancel()})
+   v(result!=null&&result.attempt==null,"No active token prevented queued-job cancellation")
+   v(waiting==1&&!job.isActive,"Queued job not invalidated")
+   v(c.tryBegin(AuthAttemptKind.CREDENTIALS,job)==null,"Cancelled queued job began authentication")
+  }
+  case("coordinator_success_commit_wins_cancel_race") {
+   val c=AuthAttemptCoordinator();val job=Job();val token=c.tryBegin(AuthAttemptKind.CREDENTIALS,job)!!
+   val entered=java.util.concurrent.CountDownLatch(1);val release=java.util.concurrent.CountDownLatch(1);val trying=java.util.concurrent.CountDownLatch(1)
+   val cancelled=java.util.concurrent.atomic.AtomicInteger();val result=java.util.concurrent.atomic.AtomicReference<AuthAttemptCancellation?>();var logged=false
+   val success=Thread{c.runIfActive(token.id){logged=true;entered.countDown();check(release.await(2,java.util.concurrent.TimeUnit.SECONDS))}}
+   val cancellation=Thread{trying.countDown();result.set(c.cancelPending({!logged},{cancelled.incrementAndGet();job.cancel()}))}
+   try{success.start();v(entered.await(2,java.util.concurrent.TimeUnit.SECONDS),"Success did not enter coordinator gate");cancellation.start();v(trying.await(2,java.util.concurrent.TimeUnit.SECONDS),"Concurrent cancellation not requested")}
+   finally{release.countDown()}
+   success.join(2000);cancellation.join(2000)
+   v(!success.isAlive&&!cancellation.isAlive,"Success/cancel race did not terminate")
+   v(result.get()==null&&cancelled.get()==0,"Cancellation crossed committed-success gate")
+   v(c.isActive(token.id)&&job.isActive,"Successful attempt/job was invalidated");job.cancel()
+  }
+  case("coordinator_cancel_wins_before_late_success_commit") {
+   val c=AuthAttemptCoordinator();val job=Job();val token=c.tryBegin(AuthAttemptKind.CREDENTIALS,job)!!
+   val result=c.cancelPending({true},{job.cancel()});var committed=false
+   v(result?.attempt==token,"Cancel did not return owned pending attempt")
+   v(!c.runIfActive(token.id){committed=true}&&!committed,"Cancelled attempt committed late success")
+   v(!job.isActive&&c.activeAttempt()==null,"Cancelled token/job still active")
+  }
+ }
  val ok=results.all{it.ok}
  println("{\"ok\":"+ok+",\"assertions\":"+assertions+",\"cases\":["+results.joinToString(","){"{\"name\":"+q(it.name)+",\"ok\":"+it.ok+",\"assertions\":"+it.assertions+",\"message\":"+q(it.message)+"}"}+"]}")
  if(!ok)kotlin.system.exitProcess(1)
@@ -340,6 +394,7 @@ def main():
     parser.add_argument('--source',type=Path,default=AUTH)
     parser.add_argument('--label',default='current')
     parser.add_argument('--allow-failures',action='store_true')
+    parser.add_argument('--include-background-cancel-cases',action='store_true')
     args=parser.parse_args()
     if not re.fullmatch(r'[a-zA-Z0-9_-]{1,64}',args.label):parser.error('Invalid output label')
     output=ROOT/'build/review-harnesses/mobile-approval'/args.label
@@ -365,11 +420,13 @@ def main():
             'real_steam':False,'real_network':False,'android_device':False,'fake_steam_sdk':True,'fake_store':True,
             'scope':'Public password login through actual production authenticator to actual token logon callback handler; synthetic SDK sessions/callbacks, Android connectivity and in-memory store',
             'timeout_scope':'Short actual coroutine outer deadline; production full five-minute duration not exercised',
+            'background_cancel_cases':args.include_background_cancel_cases,
             'persistence_scope':'Actual token/identity assignment branch runs against an in-memory fake; no Android Keystore or disk durability claim'}
     if compiled.returncode==0:
         for item in inputs:
             if shared.sha256(item['path'])!=item['sha256']:raise RuntimeError('Production source changed during compile; rerun')
         run=[str(shared.JDK/'bin/java.exe'),'-cp',os.pathsep.join(map(str,[jar,*runtime])),'review.HarnessKt']
+        if args.include_background_cancel_cases:run.append('--include-background-cancel-cases')
         ran=shared.command(run,output/'run.log',timeout=45)
         report.update(run_command=run,run_exit_code=ran.returncode,compiled_jar_sha256=shared.sha256(jar))
         lines=[x for x in ran.stdout.splitlines() if x.startswith('{"ok":')]

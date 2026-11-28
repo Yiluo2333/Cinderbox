@@ -28,6 +28,7 @@ public final class CloudSyncCoreTest {
             assertions += AcceptanceProtectionTest.run();
             SaveValidatorTest.run();
             DirectorySwapTest.run();
+            SaveDetailsTest.run();
             System.out.println("PASS: " + assertions + " assertions; fake remote only; all test roots temporary");
         } finally { for (Path root : temporaryRoots) remove(root.toFile()); }
     }

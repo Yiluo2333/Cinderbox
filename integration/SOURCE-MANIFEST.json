@@ -78,9 +78,14 @@
       "bytes": 341
     },
     {
+      "path": "cloud-android/src/com/sync/cinderbox/cloud/CloudAuthKeepAlive.java",
+      "sha256": "a8b67919bf67d1b344fb95e678a52258a8ab8aca04621cde1644f9bc5ac4f460",
+      "bytes": 3432
+    },
+    {
       "path": "cloud-android/src/com/sync/cinderbox/cloud/CloudFragment.java",
-      "sha256": "202705a8b497de82fce0052db08eb9716d7a25a79211597d37e99dfcbfe747b1",
-      "bytes": 44166
+      "sha256": "49429a08adef32fc85afd554c64aa2b25e33274a49617abdea5f0ddad6e7a1d3",
+      "bytes": 56471
     },
     {
       "path": "cloud-android/src/com/sync/cinderbox/cloud/CloudHooks.java",
@@ -109,13 +114,13 @@
     },
     {
       "path": "cloud-android/src/com/sync/cinderbox/cloud/CloudRuntime.java",
-      "sha256": "4427cb412421a87d5661a325120a73890d018f0398e2eb9fa4dba4c6c010d8b0",
-      "bytes": 32494
+      "sha256": "e9884316dfe77450fd0e3f18c5daeb93fe2966cfccd35b040c33433a47edb733",
+      "bytes": 35647
     },
     {
       "path": "cloud-android/src/com/sync/cinderbox/cloud/CloudService.java",
-      "sha256": "d7848c4e9875b6d469c426ff1a12c6dca63003175983245543b86102cb948fe8",
-      "bytes": 506
+      "sha256": "d461915853aee334e6676d56f29613e9d4d2c51dea15daae558949f6f18f47d8",
+      "bytes": 7495
     },
     {
       "path": "cloud-android/src/com/sync/cinderbox/cloud/CloudTheme.java",
@@ -168,9 +173,19 @@
       "bytes": 525
     },
     {
+      "path": "cloud-core/src/main/java/com/sync/cinderbox/cloud/core/SaveDetailsParser.java",
+      "sha256": "fd48966b1e295ba3bf570763b08ac04798e9c24863d5b53f0623cea88c5f7060",
+      "bytes": 14991
+    },
+    {
+      "path": "cloud-core/src/main/java/com/sync/cinderbox/cloud/core/SaveDetailsReader.java",
+      "sha256": "64e3ade5e5d86762866972dd1ac743f8b56ebc38040fb39d03a9772482ae4933",
+      "bytes": 5828
+    },
+    {
       "path": "cloud-core/src/main/java/com/sync/cinderbox/cloud/core/SaveValidator.java",
-      "sha256": "5154ff7e9e760278905c23d1e83c60bc04b5dc42d0383459bc055b3f77df1d13",
-      "bytes": 7765
+      "sha256": "96efbe96de0b97015f2ad66125808c0deb44f0785417a9a283b7c67cd3a8ca1b",
+      "bytes": 8495
     },
     {
       "path": "cloud-core/src/test/java/com/sync/cinderbox/cloud/core/AcceptanceProtectionTest.java",
@@ -179,13 +194,18 @@
     },
     {
       "path": "cloud-core/src/test/java/com/sync/cinderbox/cloud/core/CloudSyncCoreTest.java",
-      "sha256": "08fb4c4dfac7cd1e00830e968441e26531053d49aa2f8a3d7435b14b34af63ba",
-      "bytes": 21118
+      "sha256": "ed056154197d8351cb49209a4211023e0d85b742657b7cb3701f666f1dbc86d5",
+      "bytes": 21153
     },
     {
       "path": "cloud-core/src/test/java/com/sync/cinderbox/cloud/core/DirectorySwapTest.java",
       "sha256": "8f83e8a98f875764ecf6d286f3e1ccff583fab8d469ef969dc42d886290a5978",
       "bytes": 4038
+    },
+    {
+      "path": "cloud-core/src/test/java/com/sync/cinderbox/cloud/core/SaveDetailsTest.java",
+      "sha256": "a6564ad9fa41b45bf4bfd62346b4ab47304fea635abfdc439d16194b79b062a3",
+      "bytes": 15501
     },
     {
       "path": "cloud-core/src/test/java/com/sync/cinderbox/cloud/core/SaveValidatorTest.java",
@@ -284,18 +304,18 @@
     },
     {
       "path": "cloud-network/src/main/kotlin/com/sync/cinderbox/cloud/network/NetworkFacade.kt",
-      "sha256": "37a8bedbaadd34d98fae7cb409ce73544967ef13b7fb0c4a39b08ddc9a3026c0",
-      "bytes": 15509
+      "sha256": "f41304d63c5f2b6696bea281d8e496638c1fd4fb1e317662d6ad9d549c91c613",
+      "bytes": 16063
     },
     {
       "path": "cloud-network/src/main/kotlin/com/sync/cinderbox/cloud/network/steam/AuthAttemptCoordinator.kt",
-      "sha256": "d329cec860086c997bb611fa54b677021f5506f0081063f3cab651dbfe735895",
-      "bytes": 5517
+      "sha256": "979d12379184ac5b5c6814ce51493f59051bc7837886ce4f5f6b49ed24b4f6a5",
+      "bytes": 6121
     },
     {
       "path": "cloud-network/src/main/kotlin/com/sync/cinderbox/cloud/network/steam/SteamAuthenticator.kt",
-      "sha256": "4b1778879dee6eb8af4b65683eca5f749a25435e5be8488f443c99ddb67d3013",
-      "bytes": 32777
+      "sha256": "4bbc86042b4722df3ac54e1daf0ca0db92830aad7238dddfcb14813b73d5e8ee",
+      "bytes": 33447
     },
     {
       "path": "cloud-network/src/main/kotlin/com/sync/cinderbox/cloud/network/steam/SteamClientManager.kt",
@@ -359,7 +379,7 @@
     },
     {
       "path": "tools/axml.py",
-      "sha256": "aa211fd394fc1d7e74e603fca918e4d41350741067c576c6b015ae835285c343",
+      "sha256": "8b8801431244967eec8f9b73c79518bd75467a426a948e4f2e473e0d7603d53b",
       "bytes": 29427
     },
     {
@@ -384,8 +404,8 @@
     },
     {
       "path": "tools/cloud_manifest.py",
-      "sha256": "c5f714f9220641587f0b5ab586024e36f72526ef610a809dcb0168b22978fc91",
-      "bytes": 3878
+      "sha256": "88f2bd4de314cce24cfebdcd93941514478999a17c29dac38c7b4f20362b88c0",
+      "bytes": 4316
     },
     {
       "path": "tools/device_cloud_smoke.py",
@@ -401,6 +421,11 @@
       "path": "tools/DexHostPatch.java",
       "sha256": "8469eddea0a8e83795d7335cba91c589a2d136d76713485a16a0715c735834cd",
       "bytes": 8666
+    },
+    {
+      "path": "tools/finalize_cloud6.py",
+      "sha256": "70eab013efe1963e4dc87cb9d63aa9af807dd4cf4df338c7d0405af144368e53",
+      "bytes": 19506
     },
     {
       "path": "tools/finalize_delivery.py",
@@ -458,6 +483,16 @@
       "bytes": 5347
     },
     {
+      "path": "tools/review-harnesses/run_auth_prepare_device_smoke.py",
+      "sha256": "854cdedeef7110972403c48282349001b8be47a590c61b5ee7133ed76ad1ed8f",
+      "bytes": 15184
+    },
+    {
+      "path": "tools/review-harnesses/run_background_auth_review.py",
+      "sha256": "d1d411233da5510b61541e93f6ad6c7d658113f2993f6e8825daff0480d5c844",
+      "bytes": 39111
+    },
+    {
       "path": "tools/review-harnesses/run_hooks_review.py",
       "sha256": "e8f5846ee819f5c5e4a6c01beac93b0f6c89f9e61455e7a419c52ed914844f1c",
       "bytes": 15673
@@ -469,13 +504,13 @@
     },
     {
       "path": "tools/review-harnesses/run_login_reentry_review.py",
-      "sha256": "64eaad720d35da83ebcf5e151bd3fe9bd3551abe55712299fad20d1fb4a5ec6e",
-      "bytes": 30822
+      "sha256": "e3f49225f86760ecb547748264e89b11cdc711dc66dd2ca1b7fc7c56aa5ad9b4",
+      "bytes": 35069
     },
     {
       "path": "tools/review-harnesses/run_mobile_approval_review.py",
-      "sha256": "bd61568f8435ae84f5b2d3297e95fc388ae9e1673552f3677ffa5048864268d3",
-      "bytes": 31354
+      "sha256": "abd340ad40f5e6b187307891458bf97d7d801b704376a13f3c2def9653cd036c",
+      "bytes": 35946
     },
     {
       "path": "tools/review-harnesses/run_paths_review.py",
@@ -489,8 +524,13 @@
     },
     {
       "path": "tools/review-harnesses/run_runtime_review.py",
-      "sha256": "075234e72aab6521d84973bf0845df7b769c0535a869e2576add89e4cda6c6d0",
-      "bytes": 19638
+      "sha256": "d1a85d9371d076564b5c891ecd0e76c66bbc0d14528ba0597850c1a1688fd28a",
+      "bytes": 20025
+    },
+    {
+      "path": "tools/review-harnesses/run_save_details_review.py",
+      "sha256": "5b022bd7c31f3ecb17fa78b61554a11d11cc01f968ce8874ab0ce6157fa84d64",
+      "bytes": 12386
     },
     {
       "path": "tools/review-harnesses/run_schedule_review.py",
@@ -509,23 +549,28 @@
     },
     {
       "path": "tools/test_axml.py",
-      "sha256": "d9d8f67953cff52c150d1c1771d06c2099f42093a2a74a24f1bb812d4cac8456",
+      "sha256": "1576f8725959e0bc939380b8f855763e6ef0b1e96d59fea79c3e147e30e19308",
       "bytes": 15372
     },
     {
       "path": "tools/test_cloud_fragment_login_methods.py",
-      "sha256": "61c2eb2d220940bfccd7056420c192be82165ab802069e3132b4ab3dfba60fbf",
-      "bytes": 21233
+      "sha256": "bed7bc18d463fc2fa2acabf5732b7bb066a2a4127e40f87e5f89a897b451bb77",
+      "bytes": 24891
+    },
+    {
+      "path": "tools/test_cloud_fragment_save_viewer.py",
+      "sha256": "90e64537d9982b31426b51ad5e0ee3deff132fb3a2c91ff1d099228ebfe90113",
+      "bytes": 26928
     },
     {
       "path": "tools/test_cloud_fragment_text_buttons.py",
-      "sha256": "c693872c005c251375d9421101ffdec69084c861d6dbdefc7a8aba9c30384943",
-      "bytes": 9708
+      "sha256": "0751bcfd7ec1699c291ac01e6a08d6c7d50c0155bfe134c975b3b545ccf5def7",
+      "bytes": 15905
     },
     {
       "path": "tools/test_cloud_manifest.py",
-      "sha256": "86fdeb0c7b95a820c4cde989f12d3f612e67619aea635abc9c57fd6ac3628e7b",
-      "bytes": 10054
+      "sha256": "959cd217bfc948f059c13b629e4e3314a84cdc3f9201d833cb605ecebee05f7b",
+      "bytes": 10450
     },
     {
       "path": "tools/test_cloud_navigation.py",
@@ -563,6 +608,6 @@
       "bytes": 25531
     }
   ],
-  "files": 112,
-  "bytes": 1095903
+  "files": 121,
+  "bytes": 1293725
 }

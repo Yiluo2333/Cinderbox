@@ -721,6 +721,22 @@ class SteamAuthenticator(
         return true
     }
 
+    /** Preserve a login whose success was committed before foreground protection ended. */
+    fun cancelPendingLogin(cancelWaiting: () -> Unit): Boolean {
+        val result = authAttempts.cancelPending({ _authState.value !is AuthState.LoggedIn }, cancelWaiting) ?: return false
+        isUserDisconnect = true
+        wasLoggedIn = false
+        autoReconnectJob?.cancel()
+        autoReconnectJob = null
+        result.attempt?.let { cancelled ->
+            cancelPendingInput(cancelled.id)
+            clearPendingLogOn(cancelled.id)
+        }
+        _authState.value = AuthState.Idle
+        clientManager.disconnect()
+        return true
+    }
+
     fun cancelLogin() {
         isUserDisconnect = true
         wasLoggedIn = false

@@ -22,6 +22,11 @@ public final class SaveValidator {
     private SaveValidator() { }
 
     public static void validate(String name, String farm, byte[] raw) throws IOException {
+        visit(name, farm, raw, null);
+    }
+
+    /** Runs a read-only visitor behind exactly the same bounded, DTD-free XML gate. */
+    static void visit(String name, String farm, byte[] raw, DefaultHandler visitor) throws IOException {
         String expected = expectedRoot(name, farm);
         if (raw == null || raw.length == 0 || raw.length > MAX_BYTES)
             throw new IOException("Save file is empty or exceeds 64 MiB");
@@ -43,7 +48,7 @@ public final class SaveValidator {
             feature(reader, "http://apache.org/xml/features/disallow-doctype-decl", true);
             property(reader, "http://javax.xml.XMLConstants/property/accessExternalDTD", "");
             property(reader, "http://javax.xml.XMLConstants/property/accessExternalSchema", "");
-            StrictHandler handler = new StrictHandler(expected);
+            StrictHandler handler = new StrictHandler(expected, visitor);
             reader.setProperty(LEXICAL, handler); // Mandatory. Unsupported readers fail closed.
             reader.setContentHandler(handler);
             reader.setErrorHandler(handler);
@@ -79,9 +84,10 @@ public final class SaveValidator {
 
     private static final class StrictHandler extends DefaultHandler implements LexicalHandler {
         private final String expected;
+        private final DefaultHandler visitor;
         private int depth;
         private boolean sawRoot;
-        StrictHandler(String expected) { this.expected = expected; }
+        StrictHandler(String expected, DefaultHandler visitor) { this.expected = expected; this.visitor = visitor; }
         @Override public void startElement(String uri, String local, String qualified, Attributes attributes) throws SAXException {
             if (depth == 0) {
                 String root = local == null || local.isEmpty() ? qualified : local;
@@ -91,8 +97,15 @@ public final class SaveValidator {
                 sawRoot = true;
             }
             if (++depth > 256) throw new SAXException("Save XML nesting exceeds 256 elements");
+            if (visitor != null) visitor.startElement(uri, local, qualified, attributes);
         }
-        @Override public void endElement(String uri, String local, String qualified) { depth--; }
+        @Override public void endElement(String uri, String local, String qualified) throws SAXException {
+            if (visitor != null) visitor.endElement(uri, local, qualified);
+            depth--;
+        }
+        @Override public void characters(char[] text, int start, int length) throws SAXException {
+            if (visitor != null) visitor.characters(text, start, length);
+        }
         @Override public InputSource resolveEntity(String publicId, String systemId) throws SAXException {
             throw new SAXException("External XML entities are forbidden");
         }

@@ -2,11 +2,11 @@
 import struct
 from axml import (BinaryXmlDocument, Chunk, ANDROID_NS, NO_INDEX,
                   RES_XML_START_ELEMENT_TYPE, RES_XML_END_ELEMENT_TYPE,
-                  RES_XML_RESOURCE_MAP_TYPE, TYPE_STRING, TYPE_INT_BOOLEAN)
+                  RES_XML_RESOURCE_MAP_TYPE, TYPE_STRING, TYPE_INT_BOOLEAN, TYPE_INT_HEX)
 
 IDS = {'name': 0x01010003, 'permission': 0x01010006, 'enabled': 0x0101000e,
        'exported': 0x01010010, 'process': 0x01010011, 'label': 0x01010001,
-       'value': 0x01010024, 'screenOrientation': 0x0101001e}
+       'value': 0x01010024, 'screenOrientation': 0x0101001e, 'foregroundServiceType': 0x01010599}
 
 def add_cloud_components(data):
     d = BinaryXmlDocument.parse(data)
@@ -27,7 +27,7 @@ def add_cloud_components(data):
         ab = []
         for key, value in sorted(attrs, key=lambda a: IDS.get(a[0], 0)):
             ai = string_name(key)
-            typ, val, raw = (TYPE_INT_BOOLEAN, int(value), NO_INDEX) if isinstance(value,bool) else (TYPE_STRING,d.pool.intern(value),d.pool.intern(value))
+            typ, val, raw = (TYPE_INT_BOOLEAN, int(value), NO_INDEX) if isinstance(value,bool) else (TYPE_INT_HEX,value,NO_INDEX) if isinstance(value,int) else (TYPE_STRING,d.pool.intern(value),d.pool.intern(value))
             ab.append(struct.pack('<IIIHBBI',ns,ai,raw,8,0,typ,val))
         size = 36 + 20 * len(ab)
         start = struct.pack('<HHIII',RES_XML_START_ELEMENT_TYPE,16,size,0,NO_INDEX) + struct.pack('<IIHHHHHH',NO_INDEX,ni,20,20,len(ab),0,0,0) + b''.join(ab)
@@ -36,7 +36,7 @@ def add_cloud_components(data):
     common = [('exported',False),('process',':cloud')]
     added = []
     for tag, name, attrs in [
-        ('service','CloudService',common),
+        ('service','CloudService',common+[('foregroundServiceType',1)]),
         ('service','CloudJobService',[('exported',True),('process',':cloud'),('permission','android.permission.BIND_JOB_SERVICE')]),
         ('receiver','CloudWakeReceiver',common)]:
         added += nodes(tag,[('name','com.sync.cinderbox.cloud.'+name)]+attrs)
@@ -52,7 +52,11 @@ def add_cloud_components(data):
     # NetworkFacade explicitly initializes OkHttp in :cloud; host Startup is untouched.
     # Persisted platform jobs survive reboot, without any exported receiver.
     manifest_end = len(d.chunks)-1
-    perms=nodes('uses-permission',[('name','android.permission.RECEIVE_BOOT_COMPLETED')])
+    existing_permissions={n.attribute('name').value for n in d.nodes if n.tag=='uses-permission' and n.attribute('name')}
+    perms=[]
+    for permission in ('RECEIVE_BOOT_COMPLETED','FOREGROUND_SERVICE','FOREGROUND_SERVICE_DATA_SYNC','WAKE_LOCK'):
+        name='android.permission.'+permission
+        if name not in existing_permissions:perms+=nodes('uses-permission',[('name',name)])
     app=next(n for n in d.nodes if n.tag=='application')
     inserts[app.chunk_index]=perms
     out=[]
