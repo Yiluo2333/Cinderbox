@@ -3,7 +3,7 @@ from pathlib import Path
 import ast, subprocess, json, argparse, hashlib, sqlite3, re
 
 ROOT=next(p for p in Path(__file__).resolve().parents if (p/'cloud-android/src').is_dir())
-parser=argparse.ArgumentParser();parser.add_argument('--label',default='fixed');args=parser.parse_args()
+parser=argparse.ArgumentParser();parser.add_argument('--label',default='fixed');parser.add_argument('--output',type=Path,help='Write this run result JSON to a separate evidence path.');args=parser.parse_args()
 BASE=ROOT/'build/review-harnesses/queue';SRC=BASE/'src';OUT=BASE/'classes'
 tree=ast.parse((Path(__file__).with_name('run_runtime_review.py')).read_text(encoding='utf-8-sig'))
 files=ast.literal_eval(next(n.value for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='files' for t in n.targets)))
@@ -32,7 +32,7 @@ public class NetworkFacade {
  public interface Listener {void onState(String s,String m);void onAuth(String i,String n);void onGuard(String k,String d);void onQr(String u);void onError(String c,String m);}
  public boolean authenticated;public String id;public int remoteCalls,authCalls;public final Map<String,byte[]> data=new TreeMap<>();public Exception failure;
  public NetworkFacade(Context c,File f,Listener l){}public void restoreSession(){}public boolean isAuthenticated(){return authenticated;}public String getSteamId(){return authenticated?id:null;}
- public void login(String u,String p){}public void loginQr(){}public void submitGuard(String c){}public void approveDevice(boolean b){}public void logout(){authenticated=false;}
+ public void login(String u,String p){}public void loginQr(){}public void refreshLoginQr(){}public void submitGuard(String c){}public void approveDevice(boolean b){}public void logout(){authenticated=false;}
  public RemoteStore asRemoteStore(){return new RemoteStore(){
   public Map<String,RemoteFile> list()throws Exception{remoteCalls++;Map<String,RemoteFile> out=new TreeMap<>();for(Map.Entry<String,byte[]> e:data.entrySet()){StringBuilder hash=new StringBuilder();for(byte b:java.security.MessageDigest.getInstance("SHA-1").digest(e.getValue()))hash.append(String.format("%02x",b&255));out.put(e.getKey(),new RemoteFile(e.getKey(),hash.toString(),e.getValue().length,0));}return out;}
   public byte[] download(String p){remoteCalls++;return data.get(p).clone();}public void upload(String p,byte[] b){remoteCalls++;data.put(p,b.clone());}
@@ -69,7 +69,7 @@ if gate.exists():production.append(gate)
 sources=list(SRC.rglob('*.java'))+list((ROOT/'cloud-core/src/main/java').rglob('*.java'))+production
 compile=subprocess.run([str(jdk/'javac.exe'),'--release','11','-encoding','UTF-8','-d',str(OUT),*[str(p) for p in sources]],text=True,encoding='utf-8',errors='replace',capture_output=True)
 result=compile if compile.returncode else subprocess.run([str(jdk/'java.exe'),'-Dfile.encoding=UTF-8','-cp',str(OUT),'com.sync.cinderbox.cloud.QueueReviewTest'],text=True,encoding='utf-8',errors='replace',capture_output=True)
-report={'passed':result.returncode==0,'exit_code':result.returncode,'stdout':result.stdout,'stderr':result.stderr,'real_account_used':False,'device_used':False,'runtime_sha256':hashlib.sha256(production[0].read_bytes()).hexdigest()}
+report={'passed':result.returncode==0,'exit_code':result.returncode,'stdout':result.stdout,'stderr':result.stderr,'real_account_used':False,'device_used':False,'runtime_sha256':hashlib.sha256(production[0].read_bytes()).hexdigest(),'source_sha256':{str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in production+[Path(__file__).resolve(),Path(__file__).with_name('run_runtime_review.py')]}}
 if not result.returncode:
     # Exercise the actual production migration SQL with SQLite, including its AUTOINCREMENT.
     runtime=production[0].read_text(encoding='utf-8')
@@ -85,6 +85,6 @@ if not result.returncode:
         next_id=db.execute('INSERT INTO delivery_sequence(id) VALUES(NULL)').lastrowid
         assert next_id==6,next_id
         report['production_sqlite_migration']={'passed':True,'legacy_rows_preserved':5,'automatic_legacy_tasks_quarantined':3,'next_sequence_after_delete':next_id}
-evidence=ROOT/'evidence/queue-recovery-review';evidence.mkdir(parents=True,exist_ok=True)
-(evidence/(args.label+'.json')).write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
+result_path=args.output or ROOT/'evidence/queue-recovery-review'/(args.label+'.json');result_path.parent.mkdir(parents=True,exist_ok=True)
+result_path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
 print(result.stdout);print(result.stderr);raise SystemExit(result.returncode)

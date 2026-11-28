@@ -51,3 +51,19 @@ responses. The baseline evidence was captured before the scheduling fix and
 fails all eleven cases. A modeled preferences restart is not an Android process
 death, reboot, SQLite durability or real-device job execution test. Evidence is
 in evidence/cloud-schedule-review-{baseline,fixed}.json.
+
+Runtime, IPC, queue and scheduling runners accept an optional `--output` result
+JSON path. Use a new release-specific evidence directory when rerunning current
+source, instead of replacing retained release evidence. For example:
+
+    python -B tools/review-harnesses/run_runtime_review.py --output evidence/cloud4-runtime-regression/runtime/result.json
+    python -B tools/review-harnesses/run_ipc_review.py --output evidence/cloud4-runtime-regression/ipc/result.json
+    python -B tools/review-harnesses/run_queue_review.py --label cloud4 --output evidence/cloud4-runtime-regression/queue/result.json
+    python -B tools/review-harnesses/run_schedule_review.py --phase fixed --output evidence/cloud4-runtime-regression/schedule/result.json
+
+The IPC runner additionally checks the actual Runtime dispatch of an ordinary
+QR request to `loginQr` and an explicit `refresh=true` request to
+`refreshLoginQr`. A later ordinary request must not inherit a refresh flag, and
+queued requests must retain their copied flag when the caller mutates the
+original Bundle. Its facade remains a test double: authentication concurrency
+and real Steam behavior require their separate facade and device checks.

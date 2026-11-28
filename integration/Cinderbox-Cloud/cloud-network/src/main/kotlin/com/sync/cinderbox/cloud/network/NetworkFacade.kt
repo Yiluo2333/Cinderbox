@@ -5,6 +5,7 @@ import android.os.Looper
 import com.sync.cinderbox.cloud.core.RemoteFile
 import com.sync.cinderbox.cloud.core.RemoteStore
 import com.sync.cinderbox.cloud.network.steam.AuthState
+import com.sync.cinderbox.cloud.network.steam.AuthAttemptKind
 import com.sync.cinderbox.cloud.network.steam.SteamAuthenticator
 import com.sync.cinderbox.cloud.network.steam.SteamClientManager
 import com.sync.cinderbox.cloud.network.steam.SteamCloudService
@@ -26,6 +27,9 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock as withAuthLock
 import okhttp3.OkHttpClient
 
 /**
@@ -58,15 +62,22 @@ class NetworkFacade(context: Context, isolatedStateRoot: File, private val liste
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val stateLock = Any()
     private val networkLock = ReentrantLock()
+    // Replacements wait for the preceding attempt's finally/cleanup before starting.
+    private val authenticationLock = Mutex()
     @Volatile private var closed = false
     @Volatile private var authenticatedId: String? = null
     @Volatile private var pinnedId: String? = store.steamId.takeIf { it > 0 }?.toString()
     private var loginJob: Job? = null
+    private var loginKind: AuthAttemptKind? = null
     private var activeOperations = 0
 
     init {
         scope.launch {
-            auth.authState.collect { state ->
+            auth.authState.collect { state -> publishAuthState(state) }
+        }
+    }
+
+    private fun publishAuthState(state: AuthState) {
                 when (state) {
                     is AuthState.LoggedIn -> {
                         val id = store.steamId.takeIf { it > 0 }?.toString()
@@ -109,8 +120,6 @@ class NetworkFacade(context: Context, isolatedStateRoot: File, private val liste
                     is AuthState.Authenticating -> notify { onState("AUTHENTICATING", "Authenticating with Steam") }
                     is AuthState.LoggingIn -> notify { onState("LOGGING_IN", "Opening Steam session") }
                 }
-            }
-        }
     }
 
     fun getSteamId(): String? = authenticatedId.takeIf {
@@ -127,13 +136,19 @@ class NetworkFacade(context: Context, isolatedStateRoot: File, private val liste
 
     fun login(username: String, password: String) {
         require(username.isNotBlank() && password.isNotEmpty()) { "Username and password are required" }
-        startLogin(false) { auth.login(username.trim(), password) }
+        startLogin(AuthAttemptKind.CREDENTIALS, replace = true) { auth.login(username.trim(), password) }
     }
-    fun loginQr() = startLogin(false) { auth.loginWithQR() }
+    /** Opening/reopening the page reuses its live challenge; it is not a new login. */
+    fun loginQr() = requestQr(false)
+    fun refreshLoginQr() = requestQr(true)
+    private fun requestQr(refresh: Boolean) {
+        if (store.hasSession()) { restoreSession(); return }
+        startLogin(AuthAttemptKind.QR, replace = refresh) { auth.loginWithQR() }
+    }
     fun restoreSession() {
         if (isAuthenticated()) { notify { onAuth(getSteamId()!!, store.username ?: "") }; return }
         if (!store.hasSession()) { notify { onState("IDLE", "No isolated cloud session is saved") }; return }
-        startLogin(true) { auth.loginWithSavedSession() }
+        startLogin(AuthAttemptKind.RESUME_SESSION) { auth.loginWithSavedSession() }
     }
     fun submitGuard(code: String): Boolean = auth.submit2FACode(code)
     /** useCode=true chooses code fallback; false waits for mobile approval. */
@@ -143,6 +158,7 @@ class NetworkFacade(context: Context, isolatedStateRoot: File, private val liste
         check(activeOperations == 0) { "Cannot cancel an active cloud transfer" }
         loginJob?.cancel()
         loginJob = null
+        loginKind = null
         auth.cancelLogin()
         authenticatedId = null
     }
@@ -151,22 +167,44 @@ class NetworkFacade(context: Context, isolatedStateRoot: File, private val liste
         check(activeOperations == 0) { "Cannot change accounts during a cloud transfer" }
         loginJob?.cancel()
         loginJob = null
+        loginKind = null
         authenticatedId = null
         pinnedId = null
         auth.logout()
     }
 
-    private fun startLogin(resume: Boolean, action: suspend () -> Unit) {
+    private fun startLogin(kind: AuthAttemptKind, replace: Boolean = false, action: suspend () -> Unit) {
         val job = synchronized(stateLock) {
             check(!closed) { "Cloud network is closed" }
-            check(activeOperations == 0 && loginJob?.isActive != true) { "A cloud operation is already in progress" }
-            check(!isAuthenticated()) { "Sign out before changing Steam accounts" }
-            check(resume || !store.hasSession()) { "Restore or sign out of the saved cloud session before signing in again" }
+            if (kind != AuthAttemptKind.CREDENTIALS && (isAuthenticated() || auth.authState.value is AuthState.LoggedIn)) {
+                publishAuthState(auth.authState.value)
+                return
+            }
+            check(activeOperations == 0) { "正在处理云存档，请等待当前传输完成后再登录" }
+            check(!isAuthenticated()) { "如需更换 Steam 账号，请先在更多设置中退出登录" }
+            check(kind == AuthAttemptKind.RESUME_SESSION || !store.hasSession()) { "已有保存的 Steam 会话，请先恢复；如需重新登录，请在更多设置中退出 Steam 登录后再试" }
+            val preceding = loginJob?.takeUnless { it.isCompleted }
+            if (preceding != null && (loginKind == AuthAttemptKind.RESUME_SESSION || kind == AuthAttemptKind.RESUME_SESSION || !replace)) {
+                val state = auth.authState.value
+                if (state is AuthState.Idle) notify { onState("CONNECTING", "正在准备 Steam 登录，请稍候") }
+                else publishAuthState(state)
+                return
+            }
+            preceding?.cancel()
             scope.launch(start = CoroutineStart.LAZY) {
-                try { withTimeout(5 * 60_000L) { action() } }
+                try { authenticationLock.withAuthLock { withTimeout(5 * 60_000L) { action() } } }
+                catch (error: TimeoutCancellationException) { notify { onError("LOGIN_TIMEOUT", "Steam 登录等待超时，请重新获取二维码或重试登录") } }
                 catch (error: CancellationException) { throw error }
-                catch (error: Exception) { notify { onError("LOGIN_FAILED", "Steam login did not complete (${error.javaClass.simpleName})") } }
-            }.also { loginJob = it }
+                catch (error: Exception) { notify { onError("LOGIN_FAILED", "Steam 登录未完成，请重试（${error.javaClass.simpleName}）") } }
+            }.also { next ->
+                loginJob = next
+                loginKind = kind
+                next.invokeOnCompletion {
+                    synchronized(stateLock) {
+                        if (loginJob === next) { loginJob = null; loginKind = null }
+                    }
+                }
+            }
         }
         job.start()
     }

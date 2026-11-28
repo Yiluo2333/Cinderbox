@@ -201,7 +201,7 @@ final class CloudRuntime {
         if("login".equals(op)||"qr".equals(op)||"guard".equals(op)||"approve".equals(op)||"logout".equals(op)){
             FileLock lock=idleLock();try{for(String platform:new String[]{"desktop","mobile"})recoverAllScopes(platform);
                 if("login".equals(op))network.login(b.getString("username",""),b.getString("password",""));
-                if("qr".equals(op))network.loginQr();if("guard".equals(op))network.submitGuard(b.getString("code",""));
+                if("qr".equals(op)){if(b.getBoolean("refresh",false))network.refreshLoginQr();else network.loginQr();}if("guard".equals(op))network.submitGuard(b.getString("code",""));
                 if("approve".equals(op))network.approveDevice(b.getBoolean("useCode",false));if("logout".equals(op))network.logout();
             }finally{CloudPaths.unlock(lock);}
             return CloudIpc.result(op,"OK","请求已提交，请查看登录状态");

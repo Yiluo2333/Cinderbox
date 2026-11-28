@@ -1,11 +1,15 @@
-"""Exercise production cloud.3 Runtime and IPC with fake Android/Steam only."""
+"""Exercise current production Runtime and IPC with fake Android/Steam only."""
 from pathlib import Path
+import argparse
 import ast
 import hashlib
 import json
 import subprocess
 
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'cloud-android/src').is_dir())
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--output',type=Path,help='Write this run result JSON to a separate evidence path.')
+args = parser.parse_args()
 BASE = ROOT / 'build/review-harnesses/ipc'
 SRC, OUT = BASE / 'src', BASE / 'classes'
 tree = ast.parse(Path(__file__).with_name('run_runtime_review.py').read_text(encoding='utf-8-sig'))
@@ -35,8 +39,8 @@ public class SQLiteDatabase {
 import java.io.*;import java.util.*;import android.content.Context;import com.sync.cinderbox.cloud.core.*;
 public class NetworkFacade {
  public interface Listener {void onState(String s,String m);void onAuth(String i,String n);void onGuard(String k,String d);void onQr(String u);void onError(String c,String m);}
- public final Listener listener;public final Map<String,RemoteFile> manifest=new TreeMap<>();public boolean authenticated;public String id;public int lists,downloads,uploads,authCalls;public Exception failure;
- public NetworkFacade(Context c,File f,Listener l){listener=l;}public void restoreSession(){}public boolean isAuthenticated(){return authenticated;}public String getSteamId(){return authenticated?id:null;}public void login(String u,String p){authCalls++;}public void loginQr(){authCalls++;}public void submitGuard(String s){authCalls++;}public void approveDevice(boolean c){authCalls++;}public void logout(){authCalls++;authenticated=false;}
+ public final Listener listener;public final Map<String,RemoteFile> manifest=new TreeMap<>();public boolean authenticated;public String id;public int lists,downloads,uploads,authCalls,qrCalls,refreshQrCalls;public Exception failure;
+ public NetworkFacade(Context c,File f,Listener l){listener=l;}public void restoreSession(){}public boolean isAuthenticated(){return authenticated;}public String getSteamId(){return authenticated?id:null;}public void login(String u,String p){authCalls++;}public void loginQr(){authCalls++;qrCalls++;}public void refreshLoginQr(){authCalls++;refreshQrCalls++;}public void submitGuard(String s){authCalls++;}public void approveDevice(boolean c){authCalls++;}public void logout(){authCalls++;authenticated=false;}
  public RemoteStore asRemoteStore(){final String expected=id;return new RemoteStore(){void check()throws Exception{if(!authenticated||!Objects.equals(expected,id))throw new IllegalStateException("Steam session identity changed or disconnected");if(failure!=null)throw failure;}public Map<String,RemoteFile> list()throws Exception{lists++;check();return new TreeMap<>(manifest);}public byte[] download(String p)throws Exception{downloads++;throw new AssertionError("Read-only query downloaded bytes");}public void upload(String p,byte[] b)throws Exception{uploads++;throw new AssertionError("Read-only query uploaded bytes");}};}
 }''',
 'com/sync/cinderbox/cloud/IpcReviewTest.java': r'''package com.sync.cinderbox.cloud;
@@ -54,6 +58,19 @@ import android.content.*;import android.os.*;import java.io.*;import java.nio.fi
  static void noWrites(Fixture f){eq(f.r.network.uploads,0,"query performs zero remote writes");eq(f.r.network.downloads,0,"query downloads no save payload");eq(f.r.db.updates,0,"query does not update queue");eq(f.r.db.inserts,0,"query does not ingest queue");check(!new File(CloudPaths.state(f.c),"sync").exists(),"query creates no core baseline/snapshot/journal");}
  static void context(Bundle b,long id,String p,String farm,String account){eq(b.getLong("requestId",-1),id,"requestId echoed without narrowing");eq(b.getString("platform"),p,"platform echoed");eq(b.getString("farm"),farm,"farm echoed");eq(b.getString("account"),account,"account is actual response scope");}
  public static void main(String[] ignored)throws Exception {
+  try(Fixture f=new Fixture(false)){
+   Bundle open=response(f.r,request("qr",4294967401L,"desktop",LOCAL));context(open,4294967401L,"desktop",LOCAL,"unbound");eq(open.getString("status"),"OK","default QR request accepted");eq(f.r.network.qrCalls,1,"default QR request reopens existing authentication");eq(f.r.network.refreshQrCalls,0,"default QR request does not refresh");
+   Bundle refresh=request("qr",4294967402L,"desktop",LOCAL);refresh.putBoolean("refresh",true);Bundle refreshed=response(f.r,refresh);eq(refreshed.getString("status"),"OK","explicit QR refresh accepted");eq(f.r.network.qrCalls,1,"explicit refresh does not call ordinary QR API");eq(f.r.network.refreshQrCalls,1,"explicit refresh reaches replacement QR API");
+   Bundle reopen=response(f.r,request("qr",4294967403L,"desktop",LOCAL));eq(reopen.getString("status"),"OK","ordinary reopen after refresh accepted");eq(f.r.network.qrCalls,2,"later default request remains an ordinary reopen");eq(f.r.network.refreshQrCalls,1,"refresh flag is not reused by a later request");eq(f.r.network.authCalls,3,"exactly one auth dispatch per request");noWrites(f);
+  }
+  try(Fixture f=new Fixture(false)){
+   CountDownLatch blocked=new CountDownLatch(1),release=new CountDownLatch(1);f.r.work.execute(()->{blocked.countDown();try{release.await();}catch(InterruptedException e){Thread.currentThread().interrupt();}});blocked.await();
+   Messenger target=new Messenger();Bundle refresh=request("qr",4294967404L,"desktop",LOCAL);refresh.putBoolean("refresh",true);f.r.handle(refresh,target);refresh.putBoolean("refresh",false);release.countDown();Message reply=target.receive();check(reply!=null,"queued refresh response arrived");context(reply.getData(),4294967404L,"desktop",LOCAL,"unbound");eq(reply.getData().getString("status"),"OK","queued refresh accepted");eq(f.r.network.refreshQrCalls,1,"queued refresh uses its immutable true flag");eq(f.r.network.qrCalls,0,"caller mutation cannot downgrade queued refresh");noWrites(f);
+  }
+  try(Fixture f=new Fixture(false)){
+   CountDownLatch blocked=new CountDownLatch(1),release=new CountDownLatch(1);f.r.work.execute(()->{blocked.countDown();try{release.await();}catch(InterruptedException e){Thread.currentThread().interrupt();}});blocked.await();
+   Messenger target=new Messenger();Bundle open=request("qr",4294967405L,"desktop",LOCAL);f.r.handle(open,target);open.putBoolean("refresh",true);release.countDown();Message reply=target.receive();check(reply!=null,"queued ordinary QR response arrived");context(reply.getData(),4294967405L,"desktop",LOCAL,"unbound");eq(reply.getData().getString("status"),"OK","queued ordinary QR accepted");eq(f.r.network.qrCalls,1,"queued default request keeps its immutable absent flag");eq(f.r.network.refreshQrCalls,0,"caller mutation cannot turn ordinary reopen into refresh");noWrites(f);
+  }
   try(Fixture f=new Fixture(true)){farm("desktop",LOCAL);farm("desktop",COMMON);farm("desktop",".Hidden_8");cloud(f.r,COMMON);cloud(f.r,CLOUD);row(f.r,A,"desktop",COMMON,"CONFLICT");row(f.r,A,"desktop",COMMON,"PENDING");row(f.r,A,"mobile",COMMON,"FOREIGN_PLATFORM");row(f.r,B,"desktop",COMMON,"FOREIGN_ACCOUNT");row(f.r,"unbound","desktop",COMMON,"UNBOUND");row(f.r,A,"desktop",LOCAL,"DONE");row(f.r,A,"desktop",CLOUD,"STALE");String rows=f.r.db.rows.toString();byte[] before=Files.readAllBytes(new File(new File(CloudPaths.saves("desktop"),LOCAL),LOCAL).toPath());Bundle out=response(f.r,request("list",4294967298L,"desktop",COMMON));context(out,4294967298L,"desktop",COMMON,A);eq(new TreeSet<>((ArrayList<String>)out.get("farms")),new TreeSet<>(Arrays.asList(LOCAL,COMMON,CLOUD)),"legacy farms is local and cloud union");check(out.getBoolean("cloudKnown",false),"successful complete manifest is known");Map<String,Bundle> d=details(out);eq(d.size(),3,"one detail per farm");check(d.get(LOCAL).getBoolean("localPresent",false)&&!d.get(LOCAL).getBoolean("cloudPresent",true),"local-only flags");check(!d.get(CLOUD).getBoolean("localPresent",true)&&d.get(CLOUD).getBoolean("cloudPresent",false),"cloud-only flags");check(d.get(COMMON).getBoolean("localPresent",false)&&d.get(COMMON).getBoolean("cloudKnown",false)&&d.get(COMMON).getBoolean("cloudPresent",false),"both-side flags");eq(d.get(COMMON).getString("queueState"),"CONFLICT","current scoped queue has conflict priority");check(!d.get(COMMON).getString("note").contains("FOREIGN")&&!d.get(COMMON).getString("note").contains("UNBOUND"),"farm queue does not disclose another account/platform");eq(d.get(LOCAL).getString("queueState"),"DONE","completed queue row remains identifiable");eq(d.get(CLOUD).getString("queueState"),"STALE","stale queue row remains identifiable");eq(f.r.network.lists,1,"list reads remote exactly once");eq(f.r.db.rows.toString(),rows,"list preserves queue data");check(Arrays.equals(before,Files.readAllBytes(new File(new File(CloudPaths.saves("desktop"),LOCAL),LOCAL).toPath())),"list preserves local bytes");noWrites(f);}
   try(Fixture f=new Fixture(true)){farm("desktop",LOCAL);f.c.cm.connected=false;Bundle out=response(f.r,request("list",2,"desktop",""));check(!out.getBoolean("cloudKnown",true),"offline cloud is unknown");Bundle d=details(out).get(LOCAL);check(d.getBoolean("localPresent",false)&&!d.getBoolean("cloudKnown",true)&&!d.getBoolean("cloudPresent",true),"offline details retain local without inventing remote absence");eq(f.r.network.lists,0,"offline list skips remote");noWrites(f);}
   try(Fixture f=new Fixture(true)){farm("desktop",LOCAL);f.r.network.failure=new java.net.UnknownHostException("synthetic DNS");Bundle out=response(f.r,request("list",3,"desktop",""));eq(out.getString("status"),"OK","network loss returns local list");check(!out.getBoolean("cloudKnown",true)&&details(out).containsKey(LOCAL),"network failure retains local and unknown remote");eq(f.r.network.lists,1,"failed network attempt is not retried by query");noWrites(f);}
@@ -113,11 +130,12 @@ production = [ROOT / 'cloud-android/src/com/sync/cinderbox/cloud' / name for nam
 sources = list(SRC.rglob('*.java')) + list((ROOT / 'cloud-core/src/main/java').rglob('*.java')) + production
 compile = subprocess.run([str(jdk / 'javac.exe'), '--release', '11', '-encoding', 'UTF-8', '-d', str(OUT), *map(str, sources)], text=True, encoding='utf-8', errors='replace', capture_output=True)
 result = compile if compile.returncode else subprocess.run([str(jdk / 'java.exe'), '-Dfile.encoding=UTF-8', '-cp', str(OUT), 'com.sync.cinderbox.cloud.IpcReviewTest'], text=True, encoding='utf-8', errors='replace', capture_output=True, timeout=90)
-report = {'passed': result.returncode == 0, 'compile_exit': compile.returncode, 'exit_code': result.returncode, 'stdout': result.stdout, 'stderr': result.stderr, 'real_account_used': False, 'device_used': False, 'http': False, 'production': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in production}}
-evidence = ROOT / 'evidence/cloud3-runtime-ipc'
-evidence.mkdir(parents=True, exist_ok=True)
-(evidence / 'result.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
-(evidence / 'output.txt').write_text(result.stdout + result.stderr, encoding='utf-8')
+report = {'passed': result.returncode == 0, 'compile_exit': compile.returncode, 'exit_code': result.returncode, 'stdout': result.stdout, 'stderr': result.stderr, 'real_account_used': False, 'device_used': False, 'http': False, 'production': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in production}, 'harness_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), 'fixture_harness_sha256': hashlib.sha256(Path(__file__).with_name('run_runtime_review.py').read_bytes()).hexdigest()}
+result_path = args.output or ROOT / 'evidence/cloud3-runtime-ipc/result.json'
+result_path.parent.mkdir(parents=True, exist_ok=True)
+result_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
+(result_path.parent / 'output.txt').write_text(result.stdout + result.stderr, encoding='utf-8')
 print(result.stdout)
 print(result.stderr)
+print('Evidence:', result_path)
 raise SystemExit(result.returncode)

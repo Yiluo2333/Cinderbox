@@ -6,6 +6,10 @@
 
 原“更新”页中的启动器卡片改为“Cinderbox 云存档版”，版本检查和发行页使用本 fork；SMAPI 来源与模组更新不变。应用包沿用此前云存档测试版的独立签名，可覆盖升级同签名的云存档测试版，与原版签名不同。
 
+当前修复版本为 `0.8.1-cloud.4`（`113004`），针对 Steam 登录页的重复认证提示：自动恢复会话与重复进入登录页复用当前认证；明确刷新二维码时，先等待旧认证清理，再启动新请求；重开页面保留密码登录中的 Steam Guard 等待状态。已有会话和账号保护继续保留，具体构建与验收范围见 [验证记录](integration/Cinderbox-Cloud/VALIDATION.md)。
+
+该版本已完成完整构建、认证重入离线回归和保留会话的 MuMu 覆盖安装复核。真实手机重新扫码、密码与 Guard 登录、游戏保存事件及云端完整往返仍待验收。
+
 - 安装包和校验信息：[Releases](https://github.com/Yiluo2333/Cinderbox/releases)。安装前阅读对应版本说明；这是手机验收测试版。
 - 集成源码：[integration/Cinderbox-Cloud](integration/Cinderbox-Cloud)。
 - 构建前提与命令：[BUILDING.md](integration/Cinderbox-Cloud/BUILDING.md)。fresh clone 仍需准备指定工具、原版 APK 和匹配的 SMAPI 编译引用。

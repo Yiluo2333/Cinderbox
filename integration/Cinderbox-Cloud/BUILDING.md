@@ -70,6 +70,8 @@ cd integration/Cinderbox-Cloud
 
 完整构建会执行核心、网络和桥接测试，编译生产源码，生成/合并 DEX，修改固定宿主，对齐、签名并验签。最终验证不要使用 `--skip-network` 或 `--skip-bridge`。输出为 `dist/Cinderbox-Cloud-0.8.1-cloud-test.apk` 及校验信息；这些生成目录被 Git 忽略。
 
+当前修复版的 Android 身份为 `0.8.1-cloud.4` / versionCode `113004`，包名仍是 `com.sync.cinderbox`。发布前须读取最终 APK 的 Manifest 核对版本，并将该次 APK 的哈希与测试记录绑定；不能用 cloud.3 的历史交付审计成功代替本轮验证。登录重入修复修改了生产网络 JAR，因此也不能沿用 cloud.3 的“网络 JAR 相同”作为真实下载验证的依据。
+
 没有本地签名材料时，脚本会生成独立开发密钥，保存在被忽略的 `signing/`，以后需要保留同一密钥。**公开仓库不包含发布私钥或密码；自行生成的密钥不能覆盖安装原发布签名的 App。** 不要通过清除应用数据或卸载来假装无损排障；私有队列、备份与会话会丢失。
 
 ## 5. 本机测试与历史证据的区别
@@ -80,6 +82,7 @@ cd integration/Cinderbox-Cloud
 python -m unittest discover -s tools -p "test_*.py" -v
 .\cloud-core\build.ps1
 python tools/build_cloud_network.py --test
+python tools/review-harnesses/run_login_reentry_review.py
 .\bridge\build.ps1
 python tools/test_cloud_theme.py
 python tools/test_cloud_navigation.py
@@ -88,6 +91,8 @@ python tools/test_cloud_theme_ordinal.py
 ```
 
 托管补丁测试在缺少第 2 节提取的 DLL 时会跳过相应用例；跳过不等于通过。部分 `tools/review-harnesses/`、`tools/finalize_delivery.py` 和设备复核工具还引用本地历史回归快照、APK 审计脚本或设备记录；这些私人运行证据没有发布，fresh clone 不能重现原交付清单或将旧结果当作本次运行结果。不得为通过审计而伪造证据文件。
+
+`run_login_reentry_review.py` 使用上述网络构建所准备的本地 Kotlin／协程依赖，编译当前生产 `NetworkFacade` 并生成模拟 Android、认证与传输夹具；不发起网络请求，不需要 Steam 会话。默认运行当前实现，`--source <NetworkFacade.kt路径>` 可显式选择对照源码。超时用例验证模拟认证产生的短协程超时，没有实际等待生产配置的五分钟。`tools/finalize_login_fix.py` 是 cloud.4 的独立本地交付绑定工具，仍需要本轮实际生成的 APK、测试与设备记录，不能在缺少证据时生成验收通过。
 
 ADB/设备脚本必须由构建者在自己的测试设备上明确运行；它们不属于默认本机测试命令。不要对真实农场自动执行同步、绑定、收养或恢复。原 MuMu 环境的游戏启动曾在 MonoMod `libc::__errno_location` 解析处受阻；不能断言仅模拟器受影响。手机游戏、实际 SMAPI 保存事件、完整云端往返、设备故障恢复、ARM64 及 16KB 页设备兼容仍应按对应 Release 的验收范围实测。
 

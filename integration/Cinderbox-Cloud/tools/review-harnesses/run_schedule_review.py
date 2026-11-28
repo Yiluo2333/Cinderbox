@@ -5,6 +5,7 @@ import argparse, ast, hashlib, json, subprocess
 ROOT=next(p for p in Path(__file__).resolve().parents if (p/'cloud-android/src').is_dir())
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--phase',choices=['baseline','fixed'],default='fixed')
+parser.add_argument('--output',type=Path,help='Write this run result JSON to a separate evidence path.')
 args=parser.parse_args()
 BASE=ROOT/'build/review-harnesses/schedule';SRC=BASE/'src';OUT=BASE/'classes'
 tree=ast.parse((ROOT/'tools/review-harnesses/run_runtime_review.py').read_text(encoding='utf-8'))
@@ -89,7 +90,7 @@ compiled=subprocess.run([str(jdk/'javac.exe'),'--release','11','-encoding','UTF-
 result=None
 if compiled.returncode==0:
     result=subprocess.run([str(jdk/'java.exe'),'-Dfile.encoding=UTF-8','-cp',str(OUT),'com.sync.cinderbox.cloud.ScheduleReviewTest'],text=True,encoding='utf-8',errors='replace',capture_output=True)
-report={'phase':args.phase,'compiled':compiled.returncode==0,'passed':result is not None and result.returncode==0,'compile_stdout':compiled.stdout,'compile_stderr':compiled.stderr,'stdout':result.stdout if result else '', 'stderr':result.stderr if result else '', 'scope':'Actual CloudRuntime and core; fake Android JobScheduler, Context, SharedPreferences and SQLite; modeled restart is not Android process/reboot evidence','real_account_used':False,'device_used':False,'source_sha256':{str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in production+[Path(__file__).resolve()]}}
-path=ROOT/f'evidence/cloud-schedule-review-{args.phase}.json';path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
+report={'phase':args.phase,'compiled':compiled.returncode==0,'passed':result is not None and result.returncode==0,'compile_stdout':compiled.stdout,'compile_stderr':compiled.stderr,'stdout':result.stdout if result else '', 'stderr':result.stderr if result else '', 'scope':'Actual CloudRuntime and core; fake Android JobScheduler, Context, SharedPreferences and SQLite; modeled restart is not Android process/reboot evidence','real_account_used':False,'device_used':False,'source_sha256':{str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in production+[Path(__file__).resolve(),Path(__file__).with_name('run_runtime_review.py')]}}
+path=args.output or ROOT/f'evidence/cloud-schedule-review-{args.phase}.json';path.parent.mkdir(parents=True,exist_ok=True);path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
 print(compiled.stdout+compiled.stderr+report['stdout']+report['stderr']);print('Evidence:',path)
 raise SystemExit(0 if report['passed'] else 1)
