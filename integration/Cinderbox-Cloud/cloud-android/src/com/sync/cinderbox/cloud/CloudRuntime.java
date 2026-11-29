@@ -29,7 +29,7 @@ final class CloudRuntime {
     private static final class GuardRequest {final String kind,detail;GuardRequest(String k,String d){kind=k==null?"":k;detail=d==null?"":d;}}
     private volatile GuardRequest guardRequest=new GuardRequest("","");
     private CloudRuntime(Context c){
-        context=c;
+        context=c;CloudLoginDiagnostics.started(c);
         db=new SQLiteOpenHelper(c,"cloud-delivery.db",null,2){
             public void onCreate(SQLiteDatabase d){d.execSQL("CREATE TABLE delivery_sequence(id INTEGER PRIMARY KEY AUTOINCREMENT)");d.execSQL("CREATE TABLE snapshots(id TEXT PRIMARY KEY,platform TEXT NOT NULL,farm TEXT NOT NULL,path TEXT NOT NULL,account TEXT NOT NULL,generation INTEGER NOT NULL,state TEXT NOT NULL,error TEXT NOT NULL DEFAULT '',created INTEGER NOT NULL,sequence INTEGER NOT NULL)");}
             public void onUpgrade(SQLiteDatabase d,int old,int current){
@@ -42,13 +42,27 @@ final class CloudRuntime {
             }
         }.getWritableDatabase();
         network=new NetworkFacade(c,new File(CloudPaths.state(c),"session"),new NetworkFacade.Listener(){
-            public void onState(String s,String m){guardRequest=new GuardRequest("","");note=m;event();}
+            public void onState(String s,String m){CloudLoginDiagnostics.record(c,loginDiagnosticEvent(s));guardRequest=new GuardRequest("","");note=m;event();}
             public void onAuth(String id,String name){guardRequest=new GuardRequest("","");accountName=new AccountName(id,name);note="已登录 "+name+"，SteamID "+id;event();schedule(c,false);}
             public void onGuard(String kind,String detail){guardRequest=new GuardRequest(kind,detail);event();}
             public void onQr(String url){Bundle b=status();b.putString("qr",url);broadcast(b);}
-            public void onError(String code,String message){guardRequest=new GuardRequest("","");note=code+"："+message;event();}
+            public void onError(String code,String message){CloudLoginDiagnostics.record(c,"AUTH_ERROR");guardRequest=new GuardRequest("","");note=code+"："+message;event();}
         });
         network.restoreSession();schedule(c,true);
+    }
+    private static String loginDiagnosticEvent(String state){
+        if(state==null)return null;
+        switch(state){
+            case "CONNECTING":return "AUTH_CONNECTING";
+            case "AUTHENTICATING":return "AUTH_AUTHENTICATING";
+            case "WAITING_GUARD":return "AUTH_WAITING_GUARD";
+            case "WAITING_QR":return "AUTH_WAITING_QR";
+            case "LOGGING_IN":return "AUTH_LOGGING_IN";
+            case "LOGGED_IN":return "AUTH_LOGGED_IN";
+            case "IDLE":return "AUTH_IDLE";
+            case "ERROR":return "AUTH_ERROR";
+            default:return null;
+        }
     }
     private static boolean sameMessenger(Messenger a,Messenger b){return a!=null&&b!=null&&Objects.equals(a.getBinder(),b.getBinder());}
     synchronized void observe(Messenger m){if(m!=null){boolean found=false;for(Messenger existing:observers)if(sameMessenger(existing,m)){found=true;break;}if(!found)observers.add(m);}Bundle b=status();if(!currentContext(b))b=status();if(currentContext(b))CloudIpc.send(m,CloudIpc.EVENT,b);}
@@ -65,6 +79,7 @@ final class CloudRuntime {
         String query=account(owner)?"SELECT state,COUNT(*) FROM snapshots WHERE account=? AND state!='DONE' GROUP BY state":"SELECT state,COUNT(*) FROM snapshots WHERE account=? AND state='UNBOUND' GROUP BY state";
         synchronized(db){try(Cursor row=db.rawQuery(query,new String[]{owner})){StringBuilder s=new StringBuilder();while(row.moveToNext())s.append(row.getString(0)).append(": " ).append(row.getInt(1)).append("  ");b.putString("queue",s.toString());}}
         b.putString("scheduler",schedulerStatus(context));
+        b.putString("loginDiagnostics",CloudLoginDiagnostics.report(context));
         return b;
     }
     String bound(){return context.getSharedPreferences("cloud-binding",0).getString("steamId","unbound");}
@@ -196,7 +211,7 @@ final class CloudRuntime {
     void handle(Bundle args,Messenger reply){handle(args,reply,()->true,Runnable::run,()->{});}
     void handle(Bundle args,Messenger reply,java.util.function.BooleanSupplier admission,java.util.function.Consumer<Runnable> authenticationStart,Runnable completed){
         final Bundle request=args==null?new Bundle():new Bundle(args);String op=request.getString("op","status");
-        if("subscribe".equals(op)){observe(reply);return;}
+        if("subscribe".equals(op)){observe(reply);network.publishPendingLoginState();return;}
         if("unsubscribe".equals(op)){unobserve(reply);CloudIpc.send(reply,CloudIpc.RESPONSE,responseContext(CloudIpc.result(op,"OK","已取消状态订阅"),request));return;}
         if("status".equals(op)){Bundle answer;try{requireExpectedAccount(request);answer=status();}catch(IOException e){answer=CloudIpc.result(op,"ERROR",e.getMessage());}CloudIpc.send(reply,CloudIpc.RESPONSE,responseContext(answer,request));return;}
         work.execute(()->{try{Bundle answer;try{if(!admission.getAsBoolean())throw new IOException("Steam 登录请求已取消或过期，请重新点击登录");answer=execute(op,request,authenticationStart);}catch(Exception e){String message=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();answer=CloudIpc.result(op,"ERROR",message);if(!(e instanceof AccountContextException)){note=message;schedule(context,false);}}CloudIpc.send(reply,CloudIpc.RESPONSE,responseContext(answer,request));event();}finally{completed.run();}});

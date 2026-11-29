@@ -18,6 +18,7 @@ ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'cloud-android/s
 PROD = ROOT / 'cloud-android/src/com/sync/cinderbox/cloud'
 JDK = ROOT.parent / '.tools/jdk-17.0.21.1+2/bin'
 FILES = {
+'com/sync/cinderbox/cloud/CloudLoginDiagnostics.java':r'''package com.sync.cinderbox.cloud;import android.content.Context;final class CloudLoginDiagnostics {static void started(Context c){}static void record(Context c,String e){}static void setProtection(boolean f,boolean w){}static String report(Context c){return "synthetic anonymous login diagnostics";}}''',
 'android/os/Bundle.java':r'''package android.os; import java.util.*; public class Bundle extends HashMap<String,Object> {public Bundle(){}public Bundle(Bundle b){super(b);}public void putString(String k,String v){put(k,v);}public String getString(String k){return (String)get(k);}public String getString(String k,String d){Object v=get(k);return v==null?d:(String)v;}public void putLong(String k,long v){put(k,v);}public long getLong(String k,long d){Object v=get(k);return v==null?d:((Number)v).longValue();}public void putBoolean(String k,boolean v){put(k,v);}public boolean getBoolean(String k,boolean d){Object v=get(k);return v==null?d:(Boolean)v;}}
 ''',
 'android/os/Looper.java':r'''package android.os; public class Looper {private static final Looper MAIN=new Looper();public static Looper getMainLooper(){return MAIN;}}
@@ -123,7 +124,8 @@ def run_suite(base, files, production, main, android_compile=False):
         real_out=base/'android35-classes';real_out.mkdir(parents=True,exist_ok=True)
         jar=ROOT.parent/'.tools/android-sdk/platforms/android-35/android.jar'
         fake_runtime=src/'com/sync/cinderbox/cloud/CloudRuntime.java'
-        acmd=[str(JDK/'javac.exe'),'--release','11','-encoding','UTF-8','-cp',str(jar),'-d',str(real_out),*map(str,production),str(fake_runtime)]
+        fake_diagnostics=src/'com/sync/cinderbox/cloud/CloudLoginDiagnostics.java'
+        acmd=[str(JDK/'javac.exe'),'--release','11','-encoding','UTF-8','-cp',str(jar),'-d',str(real_out),*map(str,production),str(fake_runtime),str(fake_diagnostics)]
         android=subprocess.run(acmd,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=90)
         (base/'android35-compile.log').write_text(android.stdout+android.stderr,encoding='utf-8')
         report['android35_compile_exit']=android.returncode;report['android35_jar_sha256']=sha(jar);report['ok']=report['ok'] and android.returncode==0

@@ -1,4 +1,40 @@
-# 0.8.1-cloud.7 测试版验证记录
+# 0.8.1-cloud.8 测试版验证记录
+
+## cloud.8 后台登录恢复测试版（待真机验收）
+
+用户确认 Redmi K70、HyperOS 3 使用最新版 cloud.7 后，切到 Steam 仍会断开，保持小窗才可登录；将省电策略设为“无限制”后也仍然断开。因此不能把通知授权或修改省电设置表述为已证实的修复，也不能据此判定系统、网络或服务中的某一项是唯一原因。用户另观察到：在 Steam 中批准时通知仍在，回到 Cinderbox 后通知消失并报断线；此先后关系尚不能确定断线或服务结束的原因。
+
+本版为 0.8.1-cloud.8 / 113008，包名保持 com.sync.cinderbox。已加入原 AuthSession 在原认证时限内的有界连接恢复、回到页面时重发有效内存挑战、最多 32 条白名单匿名后台登录事件，以及通俗后台帮助和明确点击的应用设置／复制诊断入口。恢复不重新提交账号密码、不自动生成新二维码、不重放 Guard 验证码；显式取消、过期与拒绝仍终止。未完成挑战不持久化。打开帮助、复制诊断或返回设置都不自动登录。如已允许后台运行（例如已设为“无限制”）仍中断，帮助页提示无需反复修改同一设置，可直接复制登录诊断。
+
+诊断不包含账号、SteamID、密码、验证码、令牌、二维码地址或存档内容，采用有界、异步的私有保存。突然被系统终止时最后几条不保证落盘，不能把缺少事件直接当作系统杀进程的证据。诊断只辅助定位，事件的记录先后也不能单独证明网络中断的原因。通知全部开启后，原登录通知卡继续隐藏，“更多”保留通知设置入口。
+
+cloud.8 已完成未跳过网络或桥接的完整构建，验签、ZIP 对齐与独立 APK 10 项静态检查通过；APK 为 74,250,685 字节，SHA256 为 d4e330bbfad040faf8b3a65449f9a5524296a111a50c491b55fdc354c361060b，含 5 个 DEX、24,715 个类，稳定签名保持不变。本轮 Python 46 项离线测试通过；实际认证器 59 个案例／361 条断言、Facade 35 个案例／120 条、原移动批准回归 43 个案例／290 条及后台帮助 UI 35 条断言通过。这些使用合成网络、会话及 Android 夹具，不代表真实 Steam 重新登录通过。
+
+本轮 MuMu 覆盖安装与页面观测通过：四项底栏、三种手动登录页、后台帮助、设置回返与诊断控件可用，保留已有 Steam 会话，未见进程 FATAL；Saves 与 SavesCloud 的文件内容哈希、大小和修改时间前后一致。本轮未主动发起新的真实认证或云端写入，也未进入游戏或清除数据。这只验证了所述页面流程和数据保留，不能证明 HyperOS 后台批准能够成功。
+
+cloud.7 已发布 APK、精确提交与实际证据冻结于本地 evidence/releases/cloud.7-published/，共 462 项；cloud.6 的 455 项及 cloud.5 的 326 项归档保留。tools/finalize_cloud8.py 独立核对本轮 APK、源码、文档、新证据及旧归档；缺失或失败的报告不能以旧版结果补齐。
+
+测试时覆盖升级同签名云存档版，保留账号、队列和存档，不卸载、不清数据。Redmi K70／HyperOS 3 实际后台批准、返回、取消与超时仍待用户真机复测；匿名诊断和模拟器结果不证明真机修好，也不代替真实云端完整往返、游戏／SMAPI／SavesCloud 隔离、物理 ARM64／16KB 页设备验收。原 MuMu MonoMod __errno_location 阻断继续保留，未证明仅由模拟器导致。
+
+## cloud.8 本轮验证范围与记录
+
+- 完整构建为 build-cloud.ps1，未跳过 network 或 bridge；构建、稳定证书、APK SHA256、源码和证据由本轮交付元数据分别绑定。签名证书 SHA256 保持 f23edc788c8677458ded1dbe93b1dd17c3743097d90c6153d698741132036611。16KB ZIP 对齐检查通过，不代表真实 16KB 页设备兼容通过。
+- 完整构建中的核心 458 条、网络 3,531 条断言及桥接 16 项通过；构建后 Python 46 项通过，用时 61.755 秒。实际完整认证器及 coordinator 的 59 个案例／361 条断言通过；独立重跑同样通过，额外跨 attempt 回调／取消屏障 3 个案例／7 条断言通过。独立复现中 cloud.7 及中间候选的预期失败均保留，不计入最终通过。
+- Facade 35 个案例／120 条、原移动批准回归 43 个案例／290 条通过；登录 UI 21 个实际方法／93 条、只读详情／设置 38 个实际方法／69 条、15 个宿主主题共 501 条，以及后台帮助 3 个实际方法／35 条断言通过。通知 helper 61 条、Fragment 50 条及完整 Android 35 生产源码编译通过，共 65 个类。
+- 匿名诊断 helper 11 个案例／83 条、Service 诊断 5 个案例／18 条及原 Service 回归 29 个案例／185 条通过。诊断不使用真实账号或网络；最后几条异步事件的缺失不能证明系统杀进程。 AUTH_ERROR 通过 StateFlow 异步收集；即使诊断中 PROTECTION_RELEASED 早于 AUTH_ERROR，也不能据此认定通知移除导致断线。生命周期只读审查未发现 onStart／onResume／subscribe 直接提前 stopForeground 的路径；正常释放需要无排队请求且 network.isBusy=false。这是源码审查边界，手机实际原因仍未确定。
+- 网络产物的 11 项后验观察通过，核对冻结后的当前源码哈希、network.jar、实际依赖闭包、完整构建记录及关键恢复字节码。原 network 构建 manifest 没有保存全部 Kotlin 编译输入源哈希；该报告不能追溯变成一份编译输入哈希清单。
+- 最终同 SHA APK 的 MuMu 观测覆盖四项底栏、三种登录页、帮助、设置回返和诊断控件；未启动真实登录或云写。已有会话保留，无进程 FATAL，Saves／SavesCloud 内容哈希、大小、修改时间前后一致。
+- 独立查看本轮 1280×720 横屏 PNG／XML，宿主配色、卡片、按钮、四项底栏与帮助对话框一致，无阻断视觉发现。账号密码页初始视口中原登录按钮下部处于滚动边界外；XML 确认页面可滚动，该项不声称已经目视验证滚动后的完整按钮。
+
+前三轮冒烟脚本分别因登录卡片未先滚动、帮助入口处于屏外、诊断页返回路径假设错误而未完成。各轮完整结果与对应哈希一致的失败时脚本分别保留于 cloud8-device-initial-scroll-assumption、cloud8-device-second-scroll-assumption、cloud8-device-third-navigation-assumption；只修正脚本后对同一 APK 重跑通过，没有删除失败证据或据此改写生产实现。
+
+本轮报告分别保留于本地 evidence/cloud8-full-build.txt、python-tests-cloud8.txt、cloud8-apk-independent-review.json、cloud8-network-build-binding.json、cloud8-login-diagnostics/、cloud8-independent-auth-review/、cloud8-ui-visual-review.json、cloud8-notification-lifecycle-review.json、cloud8-background-auth-rerun-binding.json 和 cloud8-device/。私人诊断、截图、设备结果和签名材料不上传公开仓库。公开 fresh clone 不能凭空重建这些实际设备证据。
+
+## cloud.7 已发布版本历史
+
+以下完整保留 cloud.7 发布时记录；其中“当前”“本轮”和通过统计均只属于 cloud.7，不作为 cloud.8 验收证明。该版 462 项冻结归档不随本轮改写。
+
+
 
 ## cloud.7 反馈与修复范围
 

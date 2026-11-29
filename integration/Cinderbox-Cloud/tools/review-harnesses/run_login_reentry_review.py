@@ -467,6 +467,37 @@ fun main(args: Array<String>) = runBlocking {
             v(t.f.hasSavedSession()&&t.e.cancels.get()==0&&t.e.logouts.get()==0,"Idle cancellation changed saved session")
         } }
     }
+    if (args.contains("--include-pending-challenge-cases")) {
+        for ((name, phase) in listOf(
+            "approve" to AuthState.WaitingForDeviceConfirmation(false),
+            "device_guard" to AuthState.WaitingFor2FA(true, true),
+            "email_guard" to AuthState.WaitingFor2FA(false, false),
+            "qr" to AuthState.WaitingForQRScan("synthetic-fixture://same-live-challenge")
+        )) case("publish_pending_${name}_reuses_exact_challenge_without_authentication") { fixture { t ->
+            t.e.auth.authState.value=phase
+            eventually { t.r.guards.isNotEmpty() || t.r.qr.isNotEmpty() }
+            t.r.states.clear();t.r.guards.clear();t.r.qr.clear();t.r.accounts.clear();t.r.errors.clear()
+            val starts=t.e.starts.size;val cancels=t.e.cancels.get()
+            repeat(3){t.f.publishPendingLoginState()}
+            v(t.r.states.size==3,"Challenge was not published exactly once per subscription")
+            v(t.r.accounts.isEmpty()&&t.r.errors.isEmpty(),"Challenge publication authenticated/reported error")
+            v(t.e.starts.size==starts&&t.e.cancels.get()==cancels&&t.e.active.get()==0,"Challenge publication started/replaced login")
+            if(phase is AuthState.WaitingForQRScan)v(t.r.qr==List(3){phase.challengeUrl},"QR challenge changed")
+            else v(t.r.guards.size==3,"Guard challenge not replayed")
+        } }
+        for ((name, phase) in listOf(
+            "idle" to AuthState.Idle,"connecting" to AuthState.Connecting,
+            "authenticating" to AuthState.Authenticating,"logging_in" to AuthState.LoggingIn,
+            "error" to AuthState.Error("synthetic-error"),"logged_in" to AuthState.LoggedIn
+        )) case("publish_pending_${name}_is_noop") { fixture(name=="logged_in") { t ->
+            t.e.auth.authState.value=phase
+            delay(30)
+            t.r.states.clear();t.r.guards.clear();t.r.qr.clear();t.r.accounts.clear();t.r.errors.clear()
+            repeat(3){t.f.publishPendingLoginState()}
+            v(t.r.states.isEmpty()&&t.r.accounts.isEmpty()&&t.r.guards.isEmpty()&&t.r.qr.isEmpty()&&t.r.errors.isEmpty(),"Non-challenge replay emitted callbacks")
+            v(t.e.starts.isEmpty()&&t.e.cancels.get()==0&&t.e.active.get()==0,"Non-challenge replay started/replaced login")
+        } }
+    }
     val ok = results.all { it.ok }
     println("{\"ok\":" + ok + ",\"assertions\":" + assertions + ",\"cases\":[" + results.joinToString(",") {
         "{\"name\":" + q(it.name) + ",\"ok\":" + it.ok + ",\"assertions\":" + it.assertions + ",\"message\":" + q(it.message) + "}"
@@ -500,6 +531,7 @@ def main():
     parser.add_argument('--allow-failures', action='store_true')
     parser.add_argument('--include-mode-cases', action='store_true', help='Add explicit Approve/Guard Facade routing coverage')
     parser.add_argument('--include-background-cancel-cases', action='store_true', help='Add auth-lifetime cancellation and session-preservation coverage')
+    parser.add_argument('--include-pending-challenge-cases', action='store_true', help='Check passive in-memory challenge reattachment')
     args = parser.parse_args()
     if not re.fullmatch(r'[a-zA-Z0-9_-]{1,64}', args.label): parser.error('Invalid output label')
     source = args.source.resolve()
@@ -533,6 +565,7 @@ def main():
         run_cmd = [str(JDK / 'bin/java.exe'), '-cp', os.pathsep.join(map(str, [jar, *runtime])), 'review.HarnessKt']
         if args.include_mode_cases: run_cmd.append('--include-mode-cases')
         if args.include_background_cancel_cases: run_cmd.append('--include-background-cancel-cases')
+        if args.include_pending_challenge_cases: run_cmd.append('--include-pending-challenge-cases')
         result = command(run_cmd, output / 'run.log', timeout=60)
         report.update(run_command=run_cmd, run_exit_code=result.returncode, compiled_jar_sha256=sha256(jar))
         lines = [line for line in result.stdout.splitlines() if line.startswith('{"ok":')]

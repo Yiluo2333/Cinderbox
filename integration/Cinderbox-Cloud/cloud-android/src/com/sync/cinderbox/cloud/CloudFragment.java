@@ -27,7 +27,7 @@ public final class CloudFragment extends Fragment {
     private String screen=LIST,platform="desktop",selectedFarm="",loginMethod=LOGIN_CHOOSE;
     private String account="unbound",steamId="",boundAccount="unbound",accountName="";
     private String viewerSource="local",viewerTab="farmer",viewerTitle="",viewerMessage="";
-    private String note="正在连接云进程…",queue="",scheduler="尚未确认",guardKind="",guardDetail="",lastResult="",listMessage="正在读取标准存档…";
+    private String note="正在连接云进程…",queue="",scheduler="尚未确认",guardKind="",guardDetail="",lastResult="",listMessage="正在读取标准存档…",loginDiagnostics="";
     private boolean authenticated,busy,cloudKnown,listLoaded,listLoading,started,boundRequested,connected,qrWanted,viewerLoading,localAccountDesktopConfirmed,localAccountMobileConfirmed,notificationRequestPending;
     private int lifecycleToken;
     private long lastListAt;
@@ -45,7 +45,7 @@ public final class CloudFragment extends Fragment {
     private FrameLayout frame;
     private ScrollView scroll;
     private LinearLayout page,farmList,guardCard,guardCodeControls,notificationCard;
-    private TextView statusText,accountTitle,accountDetails,queueText,scheduleText,listSummary,loginStatus,guardStatus,guardTitle,notificationStatus;
+    private TextView statusText,accountTitle,accountDetails,queueText,scheduleText,listSummary,loginStatus,guardStatus,guardTitle,notificationStatus,loginDiagnosticsText;
     private Button accountAction,refreshButton,guardCodeSwitch,guardApprove,notificationAction;
     private EditText username,password,guard;
     private ImageView qrImage;
@@ -69,7 +69,7 @@ public final class CloudFragment extends Fragment {
         render();frame.post(()->{if(frame!=null){frame.requestApplyInsets();applyHostInsets();}});return frame;
     }
     @Override public void onStart(){
-        super.onStart();started=true;final int token=++lifecycleToken;
+        super.onStart();started=true;restoreLoginDisplay();final int token=++lifecycleToken;
         reply=new Messenger(new Handler(Looper.getMainLooper(),m->{if(started&&token==lifecycleToken&&frame!=null)receive(m.getData(),m.what==CloudIpc.EVENT);return true;}));
         bindingContext=requireContext().getApplicationContext();
         try{boundRequested=bindingContext.bindService(new Intent(bindingContext,CloudService.class),connection,Context.BIND_AUTO_CREATE);}catch(RuntimeException e){boundRequested=false;}
@@ -126,7 +126,7 @@ public final class CloudFragment extends Fragment {
         if(LIST.equals(screen))renderList();else if(FARM.equals(screen))renderFarm();else if(LOGIN.equals(screen))renderLogin();else if(MORE.equals(screen))renderMore();else if(ADVANCED.equals(screen))renderAdvanced();else if(DIAGNOSTICS.equals(screen))renderDiagnostics();else if(VIEWER.equals(screen))renderViewer();else renderBackups();
         updateStatus();final int y=positions.containsKey(positionKey())?positions.get(positionKey()):0;final ScrollView target=scroll;target.post(()->{if(scroll==target)target.scrollTo(0,y);});
     }
-    private void clearViews(){guarded.clear();scroll=null;page=null;farmList=null;guardCard=null;guardCodeControls=null;notificationCard=null;statusText=null;accountTitle=null;accountDetails=null;queueText=null;scheduleText=null;listSummary=null;loginStatus=null;guardStatus=null;guardTitle=null;notificationStatus=null;accountAction=null;refreshButton=null;guardCodeSwitch=null;guardApprove=null;notificationAction=null;username=null;password=null;guard=null;qrImage=null;}
+    private void clearViews(){guarded.clear();scroll=null;page=null;farmList=null;guardCard=null;guardCodeControls=null;notificationCard=null;statusText=null;accountTitle=null;accountDetails=null;queueText=null;scheduleText=null;listSummary=null;loginStatus=null;guardStatus=null;guardTitle=null;notificationStatus=null;loginDiagnosticsText=null;accountAction=null;refreshButton=null;guardCodeSwitch=null;guardApprove=null;notificationAction=null;username=null;password=null;guard=null;qrImage=null;}
 
     private void renderList(){
         LinearLayout heading=new LinearLayout(requireContext());heading.setGravity(Gravity.CENTER_VERTICAL);heading.addView(label("存档",28,"text.primary",true),new LinearLayout.LayoutParams(0,-2,1));heading.addView(textButton("更多",v->navigate(MORE)),new LinearLayout.LayoutParams(-2,-2));page.addView(heading);
@@ -162,7 +162,7 @@ public final class CloudFragment extends Fragment {
     }
     private void renderLogin(){
         page.addView(textButton(LOGIN_CHOOSE.equals(loginMethod)?"返回存档":"返回登录方式",v->handleBack()));text(page,LOGIN_CHOOSE.equals(loginMethod)?"登录 Steam":loginMethodTitle(),24,"text.primary",true);
-        loginStatus=text(page,friendlyMessage(note),14,"text.secondary");
+        loginStatus=text(page,friendlyMessage(note),14,"text.secondary");page.addView(textButton("切到 Steam 后登录中断？",v->showBackgroundLoginHelp()));
         if(LOGIN_CHOOSE.equals(loginMethod)){
             renderLoginNotifications(page);
             text(page,"选择一种登录方式",18,"text.primary",true);
@@ -227,8 +227,22 @@ public final class CloudFragment extends Fragment {
     }
     private void renderDiagnostics(){
         subheading("诊断信息");LinearLayout c=card(page);text(c,"连接与账号",20,"card.text",true);accountTitle=text(c,"",16,"card.text");accountDetails=text(c,"",14,"card.textSecondary");statusText=text(c,"",14,"card.textSecondary");text(c,"待同步任务",16,"card.text",true);queueText=text(c,"",14,"card.textSecondary");text(c,"后台调度",16,"card.text",true);scheduleText=text(c,"",14,"card.textSecondary");
+        LinearLayout login=card(page);text(login,"登录后台保护",18,"card.text",true);loginDiagnosticsText=text(login,"",12,"card.textSecondary");login.addView(cardTextButton("复制登录诊断",v->copyLoginDiagnostics()));login.addView(cardTextButton("后台登录帮助",v->showBackgroundLoginHelp()));
         page.addView(textButton("刷新诊断",v->send("status",base(),true)));text(page,"调度请求获系统接受不代表任务已执行，仍受网络和系统后台策略限制。此页不显示二维码、密码、验证码或令牌。",12,"text.secondary");
     }
+    private void showBackgroundLoginHelp(){
+        if(!started||!isAdded()||getContext()==null)return;
+        AlertDialog dialog=new AlertDialog.Builder(requireContext()).setTitle("后台登录帮助").setMessage(CloudBackgroundLogin.advice())
+            .setNegativeButton("返回",null).setNeutralButton("复制登录诊断",(d,w)->copyLoginDiagnostics())
+            .setPositiveButton("打开应用设置",(d,w)->{if(started&&isAdded()&&!CloudBackgroundLogin.openSettings(getContext()))toast("请在手机设置中找到本应用，查看省电策略或后台运行设置。");}).create();
+        showDialog(dialog,false);
+    }
+    private void copyLoginDiagnostics(){
+        if(!started||!isAdded()||getContext()==null)return;
+        if(loginDiagnostics.isEmpty()){toast("请等待云进程连接后再复制诊断。");return;}
+        toast(CloudBackgroundLogin.copyDiagnostics(getContext(),loginDiagnostics)?"登录诊断已复制，不含账号和登录凭据":"无法复制诊断，请稍后重试");
+    }
+    private void restoreLoginDisplay(){qrWanted=LOGIN.equals(screen)&&LOGIN_QR.equals(loginMethod);}
     private void renderBackups(){
         subheading("备份与恢复");text(page,farmName(selectedFarm)+" · "+platformName(),16,"text.primary",true);text(page,"这里是当前账号下此农场的本机备份。仅在需要找回旧版本时使用，平时无需恢复。",12,"text.secondary");
         if(backups.isEmpty()){LinearLayout c=card(page);text(c,"暂无可恢复备份，或正在读取…",14,"card.textSecondary");}else for(String id:backups){LinearLayout c=card(page);text(c,id,14,"card.text",true);c.addView(cardTextButton("恢复此备份",v->confirmRestore(id)));}
@@ -341,6 +355,7 @@ public final class CloudFragment extends Fragment {
         if(!"login".equals(op)&&!"qr".equals(op)&&!"guard".equals(op)&&!"approve".equals(op)&&!"backups".equals(op)&&!"scheduleRetry".equals(op))refreshList();updateStatus();
     }
     private void receiveStatus(Bundle b){
+        if(b.containsKey("loginDiagnostics"))loginDiagnostics=b.getString("loginDiagnostics","");
         if(!"OK".equals(b.getString("status","OK"))){note=b.getString("message",note);updateStatus();return;}
         String next=b.getString("account",b.getString("boundAccount","unbound")),nextSteam=b.getString("steamId","");boolean nextAuth=b.getBoolean("authenticated",false);boolean changed=!account.equals(next)||!steamId.equals(nextSteam)||authenticated!=nextAuth;String oldQueue=queue;
         boolean desktopConfirmed=b.getBoolean("localAccountDesktopConfirmed",false),mobileConfirmed=b.getBoolean("localAccountMobileConfirmed",false),setupChanged=desktopConfirmed!=localAccountDesktopConfirmed||mobileConfirmed!=localAccountMobileConfirmed;localAccountDesktopConfirmed=desktopConfirmed;localAccountMobileConfirmed=mobileConfirmed;
@@ -356,6 +371,7 @@ public final class CloudFragment extends Fragment {
         String visibleNote=DIAGNOSTICS.equals(screen)?note+"\n"+lastResult:LIST.equals(screen)?(busy?"正在同步存档…":authenticated?"Steam 云端已连接":"可先查看本机存档"):(FARM.equals(screen)||BACKUPS.equals(screen))&&!lastResult.isEmpty()?friendlyMessage(lastResult):friendlyMessage(note);
         if(accountAction!=null)accountAction.setText(authenticated?"账号设置":"登录 Steam");if(statusText!=null)statusText.setText(visibleNote);if(loginStatus!=null)loginStatus.setText(friendlyMessage(note));updateGuardViews();
         if(queueText!=null)queueText.setText(queue.isEmpty()?"当前没有已记录的待处理快照":queue);if(scheduleText!=null)scheduleText.setText(scheduler);
+        if(loginDiagnosticsText!=null)loginDiagnosticsText.setText(CloudBackgroundLogin.deviceReport(getContext())+"\n\n"+(loginDiagnostics.isEmpty()?"正在读取登录诊断…":loginDiagnostics));
         if(listSummary!=null){String time=lastListAt==0?"":" · "+DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(lastListAt));listSummary.setText((listLoading?"正在刷新…":listLoaded?(cloudKnown?"本机与 Steam 云端":"本机存档 · 云端尚未读取"):friendlyMessage(listMessage))+time);}
         if(refreshButton!=null)refreshButton.setEnabled(connected&&!listLoading);for(Button b:guarded){b.setEnabled(connected&&!busy);b.setAlpha(connected&&!busy?1f:theme.number("disabled",.4f));}
     }

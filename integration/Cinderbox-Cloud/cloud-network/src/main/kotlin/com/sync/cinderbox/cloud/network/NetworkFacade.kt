@@ -161,6 +161,15 @@ class NetworkFacade(context: Context, isolatedStateRoot: File, private val liste
         startLogin(AuthAttemptKind.RESUME_SESSION) { auth.loginWithSavedSession() }
     }
     fun submitGuard(code: String): Boolean = auth.submit2FACode(code)
+    /** Reattach a visible page to the existing in-memory challenge without starting a login. */
+    fun publishPendingLoginState() {
+        when (val state = auth.authState.value) {
+            is AuthState.WaitingForDeviceConfirmation,
+            is AuthState.WaitingFor2FA,
+            is AuthState.WaitingForQRScan -> publishAuthState(state)
+            else -> Unit
+        }
+    }
     /** useCode=true chooses code fallback; false waits for mobile approval. */
     fun approveDevice(useCode: Boolean): Boolean = auth.submitDeviceConfirmation(!useCode)
 

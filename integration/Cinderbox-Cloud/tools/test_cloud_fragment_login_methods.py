@@ -44,7 +44,7 @@ def extract_methods(source):
 HARNESS = r'''import java.util.*;
 public class CloudFragmentLoginMethodsTest {
  static final String LIST="list",FARM="farm",MORE="more",VIEWER="viewer",BACKUPS="backups",ADVANCED="advanced",DIAGNOSTICS="diagnostics",LOGIN="login",LOGIN_CHOOSE="choose",LOGIN_QR="qr",LOGIN_APPROVE="approve",LOGIN_GUARD="guard";
- String screen=LIST,loginMethod=LOGIN_CHOOSE,guardKind="",guardDetail="",note="ready",account="unbound",steamId="",boundAccount="unbound",accountName="",queue="",scheduler="";
+ String screen=LIST,loginMethod=LOGIN_CHOOSE,guardKind="",guardDetail="",note="ready",account="unbound",steamId="",boundAccount="unbound",accountName="",queue="",scheduler="",loginDiagnostics="";
  boolean qrWanted,authenticated,busy,connected=true,listLoading,sendAccepted=true,localAccountDesktopConfirmed,localAccountMobileConfirmed;
  LinearLayout page,guardCard,guardCodeControls;TextView loginStatus,guardStatus,guardTitle;
  EditText username,password,guard;Button guardApprove,guardCodeSwitch;ImageView qrImage;
@@ -74,7 +74,7 @@ public class CloudFragmentLoginMethodsTest {
  void render(){renders++;clearSensitive();username=null;password=null;guard=null;qrImage=null;guardCard=null;guardCodeControls=null;guardApprove=null;guardCodeSwitch=null;guardStatus=null;loginStatus=null;guarded.clear();page=new LinearLayout();if(LOGIN.equals(screen))renderLogin();}
  Bundle base(){Bundle b=new Bundle();b.putString("platform","desktop");return b;}
  boolean send(String op,Bundle b,boolean tracked){sentSource=b;if(sendAccepted){requests.add(new Request(op,b));if("qr".equals(op))qrWanted=true;}return sendAccepted;}
- void invalidate(){}void dismissDialogs(){}void refreshList(){refreshes++;}void showQr(String s){qrShown++;}void updateStatus(){updateGuardViews();}void renderLoginNotifications(LinearLayout parent){}
+ void invalidate(){}void dismissDialogs(){}void refreshList(){refreshes++;}void showQr(String s){qrShown++;}void updateStatus(){updateGuardViews();}void renderLoginNotifications(LinearLayout parent){}void showBackgroundLoginHelp(){}
 __METHODS__
  static void check(boolean value,String why){checks++;if(!value)throw new AssertionError(why);}
  static void collect(View v,List<Button> buttons){if(v instanceof Button)buttons.add((Button)v);if(v instanceof LinearLayout)for(View c:((LinearLayout)v).children)collect(c,buttons);}

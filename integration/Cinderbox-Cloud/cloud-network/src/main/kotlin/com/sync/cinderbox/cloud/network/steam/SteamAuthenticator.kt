@@ -21,6 +21,8 @@ import `in`.dragonbra.javasteam.steam.handlers.steamuser.callback.LoggedOnCallba
 import `in`.dragonbra.javasteam.steam.steamclient.callbacks.ConnectedCallback
 import `in`.dragonbra.javasteam.steam.steamclient.callbacks.DisconnectedCallback
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.CompletableFuture
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +46,8 @@ import kotlinx.coroutines.future.asDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.supervisorScope
 
 sealed class AuthState {
     data object Idle : AuthState()
@@ -68,6 +72,25 @@ private fun AuthState.isTransientAttemptState(): Boolean = this is AuthState.Con
 enum class CredentialConfirmationMode { AUTO, APPROVE, GUARD }
 
 private class ConfirmationModeUnavailableException(message: String) : Exception(message)
+private class AuthTransportInterruptedException : Exception("Steam authentication transport interrupted")
+
+/** Per-attempt, in-memory retry allowance; never extends the outer login deadline. */
+internal class AuthReconnectBudget(private val now: () -> Long = System::nanoTime) {
+    private var started: Long? = null
+    private var attempts = 0
+    fun nextDelayMillis(): Long? {
+        val time = now()
+        val first = started ?: time.also { started = it }
+        if (attempts >= 24 || time - first >= 180_000_000_000L) return null
+        val delay = (2_000L shl attempts.coerceAtMost(2)).coerceAtMost(8_000L)
+        if (time - first + delay * 1_000_000L >= 180_000_000_000L) return null
+        attempts++
+        return delay
+    }
+    fun remainingMillis(): Long = started?.let {
+        (180_000L - (now() - it) / 1_000_000L).coerceAtLeast(0L)
+    } ?: 180_000L
+}
 
 class SteamAuthenticator(
     private val context: Context,
@@ -87,6 +110,9 @@ class SteamAuthenticator(
     private val deviceConfirmationChoice = PendingDeviceConfirmationChoice()
     private val twoFactorChallenge = PendingTwoFactorChallenge()
     private val pendingLogOn = AtomicReference<PendingLogOn?>(null)
+    private val pendingAuthCall = AtomicReference<PendingAuthCall?>(null)
+    private val recovery = AtomicReference<LoginRecovery?>(null)
+    private val transportEpoch = AtomicLong()
     private var autoReconnectJob: Job? = null
 
     @Volatile
@@ -179,17 +205,27 @@ class SteamAuthenticator(
         }
 
         isUserDisconnect = false
+        val loginRecovery = LoginRecovery(attempt.id)
+        recovery.set(loginRecovery)
+        var cancelled = false
         try {
             ensureActive(attempt)
             action(attempt)
+        } catch (error: CancellationException) {
+            cancelled = true
+            throw error
         } finally {
             cancelPendingInput(attempt.id)
             clearPendingLogOn(attempt.id)
+            pendingAuthCall.get()?.takeIf { it.attemptId == attempt.id }?.future?.cancel(true)
+            recovery.compareAndSet(loginRecovery, null)
             authAttempts.finish(attempt) {
-                if (job.isCancelled) {
-                    clientManager.cancelConnectingAttempt()
+                if ((cancelled || job.isCancelled) && _authState.value !is AuthState.LoggedIn) {
+                    // LoggedOn callbacks carry no attempt ID. A replacement attempt must
+                    // cross a real transport shutdown before it can reuse this client.
+                    clientManager.disconnect()
                 }
-                if (job.isCancelled && _authState.value.isTransientAttemptState()) {
+                if ((cancelled || job.isCancelled) && _authState.value.isTransientAttemptState()) {
                     _authState.value = AuthState.Idle
                 }
             }
@@ -204,6 +240,92 @@ class SteamAuthenticator(
         currentCoroutineContext().ensureActive()
         if (!authAttempts.isActive(attempt.id)) {
             throw CancellationException("Authentication attempt is no longer active")
+        }
+    }
+
+    private fun markResumable(attempt: AuthAttemptToken) {
+        authAttempts.runIfActive(attempt.id) {
+            recovery.get()?.takeIf { it.attemptId == attempt.id }?.resumable = true
+        }
+    }
+
+    private fun needsReconnect(attempt: AuthAttemptToken): Boolean {
+        val state = clientManager.connectionState.value
+        return recovery.get()?.takeIf { it.attemptId == attempt.id }?.interrupted == true ||
+            (state != ConnectionState.CONNECTED && state != ConnectionState.LOGGED_IN)
+    }
+
+    /** JavaSteam cancels its RPC future before the queued disconnect callback may be delivered. */
+    private suspend fun confirmedTransportLoss(attempt: AuthAttemptToken): Boolean {
+        ensureActive(attempt)
+        if (needsReconnect(attempt)) return true
+        return withTimeoutOrNull(1_500L) {
+            while (!needsReconnect(attempt)) { ensureActive(attempt); delay(25L) }
+            true
+        } == true
+    }
+
+    private suspend fun reconnect(attempt: AuthAttemptToken) {
+        val state = recovery.get()?.takeIf { it.attemptId == attempt.id && it.resumable }
+            ?: throw AuthTransportInterruptedException()
+        val previous = state.resumeState ?: _authState.value.also { state.resumeState = it }
+        while (needsReconnect(attempt)) {
+            ensureActive(attempt)
+            val pause = state.budget.nextDelayMillis() ?: throw AuthTransportInterruptedException()
+            setState(attempt, AuthState.Connecting)
+            delay(pause)
+            try {
+                withTimeout(state.budget.remainingMillis().coerceAtLeast(1L)) { connectWithTimeout() }
+                ensureActive(attempt)
+                authAttempts.runIfActive(attempt.id) {
+                    if (clientManager.connectionState.value == ConnectionState.CONNECTED ||
+                        clientManager.connectionState.value == ConnectionState.LOGGED_IN) {
+                        state.interrupted = false
+                        state.resumeState = null
+                        _authState.value = previous
+                    }
+                }
+            } catch (_: TimeoutCancellationException) {
+                ensureActive(attempt)
+                clientManager.disconnect()
+                if (state.budget.remainingMillis() == 0L) throw AuthTransportInterruptedException()
+            } catch (_: java.io.IOException) {
+                ensureActive(attempt)
+                clientManager.disconnect()
+            }
+        }
+    }
+
+    private suspend fun <T> awaitAuthCall(
+        attempt: AuthAttemptToken,
+        retry: Boolean = true,
+        create: (CoroutineScope) -> CompletableFuture<T>
+    ): T {
+        while (true) {
+            ensureActive(attempt)
+            if (needsReconnect(attempt)) reconnect(attempt)
+            try {
+                // A cancelled future can finish before its coroutine child finishes cleanup.
+                // Supervisor scope both isolates the SDK failure and joins that child before retry.
+                return supervisorScope {
+                    val future = create(CoroutineScope(currentCoroutineContext()))
+                    val pending = PendingAuthCall(attempt.id, future)
+                    check(pendingAuthCall.compareAndSet(null, pending)) { "Overlapping Steam authentication RPC" }
+                    try {
+                        if (needsReconnect(attempt)) future.cancel(true)
+                        future.await().also { ensureActive(attempt) }
+                    } finally {
+                        pendingAuthCall.compareAndSet(pending, null)
+                        future.cancel(true)
+                    }
+                }
+            } catch (error: CancellationException) {
+                // A parent/user cancellation must never become a network retry.
+                ensureActive(attempt)
+                if (!confirmedTransportLoss(attempt)) throw error
+                if (!retry) throw AuthTransportInterruptedException()
+                reconnect(attempt)
+            }
         }
     }
 
@@ -259,6 +381,7 @@ class SteamAuthenticator(
             setState(attempt, AuthState.Connecting)
             if (connectOrFail(attempt)) {
                 try {
+                    markResumable(attempt)
                     logOnWithToken(attempt, username, refreshToken)
                 } catch (e: CancellationException) {
                     throw e
@@ -297,6 +420,7 @@ class SteamAuthenticator(
                 .beginAuthSessionViaCredentials(authDetails, attemptScope)
                 .await()
             ensureActive(attempt)
+            markResumable(attempt)
 
             val pollResponse = completeCredentialsAuthentication(attempt, session, attemptScope, confirmationMode)
             ensureActive(attempt)
@@ -435,8 +559,15 @@ class SteamAuthenticator(
             setState(attempt, AuthState.Authenticating)
 
             try {
-                session.sendSteamGuardCode(code, confirmationType, attemptScope).await()
+                // A Guard code is never replayed after an ambiguous network failure.
+                // Preserve the challenge, reconnect, and ask the user for a fresh code.
+                awaitAuthCall(attempt, retry = false) { scope ->
+                    session.sendSteamGuardCode(code, confirmationType, scope)
+                }
                 return
+            } catch (_: AuthTransportInterruptedException) {
+                reconnect(attempt)
+                previousCodeWasIncorrect = false
             } catch (e: AuthenticationException) {
                 if (e.result != invalidCodeResult) {
                     throw e
@@ -461,8 +592,7 @@ class SteamAuthenticator(
 
             // JavaSteam creates a coroutine-backed future in this scope. Bind it to
             // this polling job so cancelAndJoin also waits for its local cleanup.
-            val pollScope = CoroutineScope(currentCoroutineContext())
-            val result = session.pollAuthSessionStatus(pollScope).await()
+            val result = awaitAuthCall(attempt) { pollScope -> session.pollAuthSessionStatus(pollScope) }
             ensureActive(attempt)
             if (result != null) {
                 return result
@@ -519,6 +649,7 @@ class SteamAuthenticator(
                 .beginAuthSessionViaQR(authDetails, attemptScope)
                 .await()
             ensureActive(attempt)
+            markResumable(attempt)
 
             qrSession.challengeUrlChanged = IChallengeUrlChanged { session ->
                 if (session != null && authAttempts.isActive(attempt.id)) {
@@ -554,39 +685,52 @@ class SteamAuthenticator(
         refreshToken: String,
         newAuthResult: AuthPollResult? = null
     ) {
-        ensureActive(attempt)
-        val callbackResult = CompletableDeferred<LoggedOnCallback>()
-        val pending = PendingLogOn(attempt.id, callbackResult)
         val details = LogOnDetails().apply {
             this.username = username
             this.accessToken = refreshToken
             this.shouldRememberPassword = true
         }
 
-        try {
-            val initiated = authAttempts.runIfActiveOn(attempt.id, Dispatchers.IO) {
-                check(pendingLogOn.compareAndSet(null, pending)) {
-                    "Another Steam logon callback is already pending"
-                }
-                AppLogger.d(TAG, "Auth state -> LoggingIn (user=${username.take(2)}***)")
-                _authState.value = AuthState.LoggingIn
-                clientManager.user.logOn(details)
-            }
-            if (!initiated) {
-                throw CancellationException("Authentication ended before Steam logon started")
-            }
-
-            val callback = withTimeout(60_000L) { callbackResult.await() }
+        while (true) {
             ensureActive(attempt)
-            handleLoggedOn(attempt, username, newAuthResult, callback)
-        } finally {
-            pendingLogOn.compareAndSet(pending, null)
+            if (needsReconnect(attempt)) reconnect(attempt)
+            val callbackResult = CompletableDeferred<LoggedOnCallback>()
+            val pending = PendingLogOn(attempt.id, transportEpoch.get(), callbackResult)
+            try {
+                val initiated = authAttempts.runIfActiveOn(attempt.id, Dispatchers.IO) {
+                    check(pendingLogOn.compareAndSet(null, pending)) {
+                        "Another Steam logon callback is already pending"
+                    }
+                    if (needsReconnect(attempt) || pending.epoch != transportEpoch.get()) {
+                        callbackResult.completeExceptionally(AuthTransportInterruptedException())
+                    } else {
+                        AppLogger.d(TAG, "Auth state -> LoggingIn (user=${username.take(2)}***)")
+                        _authState.value = AuthState.LoggingIn
+                        clientManager.user.logOn(details)
+                    }
+                }
+                if (!initiated) throw CancellationException("Authentication ended before Steam logon started")
+
+                val callback = withTimeout(60_000L) { callbackResult.await() }
+                ensureActive(attempt)
+                if (handleLoggedOn(attempt, username, newAuthResult, callback, pending.epoch)) return
+                throw AuthTransportInterruptedException()
+            } catch (_: AuthTransportInterruptedException) {
+                ensureActive(attempt)
+                // Release the old callback slot before reconnecting. Late old-CM callbacks
+                // are ignored until the new connected callback has crossed the FIFO queue.
+            } finally {
+                pendingLogOn.compareAndSet(pending, null)
+                callbackResult.cancel()
+            }
+            reconnect(attempt)
         }
     }
 
     private fun onLoggedOn(callback: LoggedOnCallback) {
         val pending = pendingLogOn.get()
-        if (pending == null || !authAttempts.isActive(pending.attemptId)) {
+        if (pending == null || !authAttempts.isActive(pending.attemptId) ||
+            pending.epoch != transportEpoch.get() || needsReconnectForCallback(pending.attemptId)) {
             AppLogger.w(TAG, "Ignoring logon callback without an active authentication attempt")
             return
         }
@@ -597,9 +741,13 @@ class SteamAuthenticator(
         attempt: AuthAttemptToken,
         username: String,
         newAuthResult: AuthPollResult?,
-        callback: LoggedOnCallback
-    ) {
+        callback: LoggedOnCallback,
+        expectedEpoch: Long
+    ): Boolean {
+        var handled = false
         authAttempts.runIfActive(attempt.id) {
+            if (expectedEpoch != transportEpoch.get() || needsReconnect(attempt)) return@runIfActive
+            handled = true
             if (callback.result == EResult.OK) {
                 AppLogger.i(TAG, "Logon OK (cellId=${callback.cellID})")
                 if (newAuthResult != null) {
@@ -633,10 +781,22 @@ class SteamAuthenticator(
                 }
             }
         }
+        return handled
     }
+
+    private fun needsReconnectForCallback(attemptId: Long): Boolean =
+        recovery.get()?.takeIf { it.attemptId == attemptId }?.interrupted == true ||
+            clientManager.connectionState.value != ConnectionState.CONNECTED
 
     private fun onLoggedOff(callback: LoggedOffCallback) {
         AppLogger.d(TAG, "Logged off: ${callback.result}")
+        val connectionState = clientManager.connectionState.value
+        if (connectionState != ConnectionState.CONNECTED && connectionState != ConnectionState.LOGGED_IN) {
+            // A replacement attempt can already be waiting for the old CM to
+            // close. Its queued callbacks do not belong to the new connection.
+            AppLogger.d(TAG, "Ignoring logoff from an unavailable Steam transport")
+            return
+        }
         wasLoggedIn = false
         clientManager.onLoggedOff()
         if (handleActiveConnectionLoss(_authState.value)) {
@@ -668,6 +828,7 @@ class SteamAuthenticator(
         }
         if (shouldIgnoreTransportDisconnect(callback.isUserInitiated, appDisconnect)) {
             AppLogger.d(TAG, "Ignoring intentional disconnect used to replace the Steam transport")
+            preserveActiveChallengeOnDisconnect()
             return
         }
 
@@ -675,7 +836,8 @@ class SteamAuthenticator(
             TAG,
             "Disconnected (userInitiated=$userInitiated, wasLoggedIn=$wasLoggedIn, authState=${currentAuthState::class.simpleName})"
         )
-        if (handleActiveConnectionLoss(currentAuthState)) {
+        if (!userInitiated && preserveActiveChallengeOnDisconnect()) return
+        if (handleActiveConnectionLoss(_authState.value)) {
             return
         }
 
@@ -696,6 +858,24 @@ class SteamAuthenticator(
         } else if (!userInitiated && currentAuthState is AuthState.LoggedIn) {
             _authState.value = AuthState.Idle
         }
+    }
+
+    /** Only the established auth session can survive transport loss; never recreate credentials. */
+    private fun preserveActiveChallengeOnDisconnect(): Boolean {
+        val attempt = authAttempts.activeAttempt() ?: return false
+        var preserved = false
+        authAttempts.runIfActive(attempt.id) {
+            val state = recovery.get()?.takeIf { it.attemptId == attempt.id && it.resumable }
+                ?: return@runIfActive
+            if (_authState.value is AuthState.LoggedIn || _authState.value is AuthState.Error) return@runIfActive
+            state.interrupted = true
+            transportEpoch.incrementAndGet()
+            pendingAuthCall.get()?.takeIf { it.attemptId == attempt.id }?.future?.cancel(true)
+            pendingLogOn.get()?.takeIf { it.attemptId == attempt.id }?.result
+                ?.completeExceptionally(AuthTransportInterruptedException())
+            preserved = true
+        }
+        return preserved
     }
 
     private fun handleActiveConnectionLoss(currentAuthState: AuthState): Boolean {
@@ -791,5 +971,12 @@ class SteamAuthenticator(
         }
     }
 
-    private data class PendingLogOn(val attemptId: Long, val result: CompletableDeferred<LoggedOnCallback>)
+    private data class PendingLogOn(val attemptId: Long, val epoch: Long, val result: CompletableDeferred<LoggedOnCallback>)
+    private data class PendingAuthCall(val attemptId: Long, val future: CompletableFuture<*>)
+    private class LoginRecovery(val attemptId: Long) {
+        @Volatile var resumable = false
+        @Volatile var interrupted = false
+        var resumeState: AuthState? = null
+        val budget = AuthReconnectBudget()
+    }
 }

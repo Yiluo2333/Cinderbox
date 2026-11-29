@@ -45,8 +45,10 @@ public final class CloudService extends Service {
         }));
     }
     private void handle(Bundle args,Messenger reply){
+        updateProtectionDiagnostics();
         Bundle request=args==null?new Bundle():new Bundle(args);String op=request.getString("op","status");
         if(!"login".equals(op)&&!"qr".equals(op)){runtime.handle(request,reply);return;}
+        CloudLoginDiagnostics.record(this,"AUTH_REQUESTED");
         CloudAuthKeepAlive.Request lease=null;
         try{
             long token=request.getLong("authForegroundToken",0);startRequested=token>0;lastHandledPrepare=Math.max(lastHandledPrepare,token);
@@ -76,22 +78,29 @@ public final class CloudService extends Service {
             if(Build.VERSION.SDK_INT>=31)builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
             if(Build.VERSION.SDK_INT>=29)startForeground(NOTIFICATION_ID,builder.build(),ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
             else startForeground(NOTIFICATION_ID,builder.build());
-            foreground=true;renewWakeLock();
-        }catch(RuntimeException error){stopProtection();throw error;}
+            foreground=true;renewWakeLock();CloudLoginDiagnostics.record(this,"PROTECTION_STARTED");
+        }catch(RuntimeException error){CloudLoginDiagnostics.record(this,"PROTECTION_START_FAILED");stopProtection();throw error;}
     }
     private void renewWakeLock(){
         if(wakeLock==null){PowerManager power=(PowerManager)getSystemService(Context.POWER_SERVICE);if(power==null)throw new IllegalStateException("Power manager unavailable");wakeLock=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,getPackageName()+":steam-auth");wakeLock.setReferenceCounted(false);}
-        if(wakeLock.isHeld())wakeLock.release();wakeLock.acquire(CloudAuthKeepAlive.AUTH_TIMEOUT_MS+1000L);
+        if(wakeLock.isHeld())wakeLock.release();wakeLock.acquire(CloudAuthKeepAlive.AUTH_TIMEOUT_MS+1000L);updateProtectionDiagnostics();
     }
     private void stopProtection(){
+        boolean hadResources=foreground||wakeLock!=null;
         try{if(wakeLock!=null&&wakeLock.isHeld())wakeLock.release();}catch(RuntimeException ignored){}finally{wakeLock=null;}
         try{if(foreground)stopForeground(STOP_FOREGROUND_REMOVE);}catch(RuntimeException ignored){}finally{foreground=false;}
+        updateProtectionDiagnostics();if(hadResources)CloudLoginDiagnostics.record(this,"PROTECTION_RELEASED");
         startRequested=false;stopSelf();
+    }
+    private void updateProtectionDiagnostics(){
+        boolean held=false;try{held=wakeLock!=null&&wakeLock.isHeld();}catch(RuntimeException ignored){}
+        CloudLoginDiagnostics.setProtection(foreground,held);
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         String action=intent==null?"":intent.getAction();
-        if(CANCEL.equals(action)){keepAlive.cancel();stopSelf(startId);}
+        if(CANCEL.equals(action)){CloudLoginDiagnostics.record(this,"AUTH_CANCELLED");keepAlive.cancel();stopSelf(startId);}
         else if(PREPARE.equals(action)){
+            CloudLoginDiagnostics.record(this,"AUTH_PREPARE");
             long token=intent.getLongExtra("authForegroundToken",0);
             if(token>0&&token<=lastHandledPrepare){if(!keepAlive.active())stopSelf(startId);}
             else{lastHandledPrepare=Math.max(lastHandledPrepare,token);startRequested=true;try{keepAlive.prepare();}catch(RuntimeException ignored){stopSelf(startId);}}
@@ -100,6 +109,6 @@ public final class CloudService extends Service {
         return START_NOT_STICKY;
     }
     @Override public IBinder onBind(Intent intent){return messenger.getBinder();}
-    @Override public void onTimeout(int startId,int foregroundServiceType){keepAlive.cancel();stopSelf(startId);}
-    @Override public void onDestroy(){try{if(keepAlive!=null)keepAlive.cancel();}finally{stopProtection();super.onDestroy();}}
+    @Override public void onTimeout(int startId,int foregroundServiceType){CloudLoginDiagnostics.record(this,"AUTH_TIMEOUT");keepAlive.cancel();stopSelf(startId);}
+    @Override public void onDestroy(){CloudLoginDiagnostics.record(this,"SERVICE_DESTROYED");try{if(keepAlive!=null)keepAlive.cancel();}finally{stopProtection();super.onDestroy();}}
 }

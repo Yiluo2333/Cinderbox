@@ -31,7 +31,7 @@ import java.io.*;import java.util.*;import android.content.Context;import com.sy
 public class NetworkFacade {
  public interface Listener {void onState(String s,String m);void onAuth(String i,String n);void onGuard(String k,String d);void onQr(String u);void onError(String c,String m);}
  public boolean authenticated;public String id;public int remoteCalls,authCalls;public final Map<String,byte[]> data=new TreeMap<>();public Exception failure;
- public NetworkFacade(Context c,File f,Listener l){}public void restoreSession(){}public boolean isAuthenticated(){return authenticated;}public String getSteamId(){return authenticated?id:null;}
+ public NetworkFacade(Context c,File f,Listener l){}public void publishPendingLoginState(){}public void restoreSession(){}public boolean isAuthenticated(){return authenticated;}public String getSteamId(){return authenticated?id:null;}
  public void login(String u,String p){login(u,p,"approve");}public void login(String u,String p,String m){}public void loginQr(){}public void refreshLoginQr(){}public boolean submitGuard(String c){return true;}public boolean approveDevice(boolean b){return true;}public void logout(){authenticated=false;}
  public RemoteStore asRemoteStore(){return new RemoteStore(){
   public Map<String,RemoteFile> list()throws Exception{remoteCalls++;Map<String,RemoteFile> out=new TreeMap<>();for(Map.Entry<String,byte[]> e:data.entrySet()){StringBuilder hash=new StringBuilder();for(byte b:java.security.MessageDigest.getInstance("SHA-1").digest(e.getValue()))hash.append(String.format("%02x",b&255));out.put(e.getKey(),new RemoteFile(e.getKey(),hash.toString(),e.getValue().length,0));}return out;}
