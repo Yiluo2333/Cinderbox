@@ -14,7 +14,7 @@ import android.os.*;
 public final class CloudService extends Service {
     private static final String PREPARE="com.sync.cinderbox.cloud.PREPARE_AUTH";
     private static final String CANCEL="com.sync.cinderbox.cloud.CANCEL_AUTH";
-    private static final String CHANNEL="cinderbox_steam_auth";
+    static final String CHANNEL="cinderbox_steam_auth";
     private static final int NOTIFICATION_ID=47013;
     private final Handler main=new Handler(Looper.getMainLooper());
     private Messenger messenger;

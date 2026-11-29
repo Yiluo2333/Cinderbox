@@ -70,7 +70,7 @@ public class CloudFragmentSaveViewerTest {
  TextView text(LinearLayout p,String s,int n,String role){return text(p,s,n,role,false);}TextView text(LinearLayout p,String s,int n,String role,boolean bold){TextView t=new TextView();t.text=s;p.addView(t);return t;}
  LinearLayout card(LinearLayout p){LinearLayout c=new LinearLayout();p.addView(c);return c;}
  Button button(String s,View.OnClickListener l,boolean protect){Button b=new Button();b.text=s;b.click=l;b.protect=protect;return b;}Button textButton(String s,View.OnClickListener l){return button(s,l,false);}Button cardTextButton(String s,View.OnClickListener l){return button(s,l,false);}
- void toast(String s){toast=s;}void saveScroll(){saves++;}void clearSensitive(){}void dismissDialogs(){}void updateStatus(){}void showQr(String s){}void renderRows(){}
+ void toast(String s){toast=s;}void saveScroll(){saves++;}void clearSensitive(){}void dismissDialogs(){}void updateStatus(){}void showQr(String s){}void renderRows(){}void renderLoginNotifications(LinearLayout p){}
  void refreshList(){refreshes++;}void receiveStatus(Bundle b){statuses++;}void openLogin(){screen=LOGIN;}void selectLoginMethod(String s){loginMethod=s;}
  void showMessage(String title,String message){messageTitle=title;messageText=message;}void showDialog(AlertDialog d,boolean destructive){dialog=d;}
  void confirm(String title,String message,boolean destructive,Runnable action){confirmation=new Confirm(title,message,destructive,action);}

@@ -20,6 +20,9 @@ AAPT = ROOT.parent / '.tools/android-sdk/build-tools/35.0.0/aapt.exe'
 PREFIX = 'com.sync.cinderbox.cloud.'
 EXPECTED = {'CloudService': 'service',
             'CloudJobService': 'service', 'CloudWakeReceiver': 'receiver'}
+REQUIRED_PERMISSIONS = {'android.permission.' + name for name in (
+    'RECEIVE_BOOT_COMPLETED', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_DATA_SYNC',
+    'WAKE_LOCK', 'POST_NOTIFICATIONS')}
 
 
 def value(node, name):
@@ -50,6 +53,45 @@ def launcher_names(document):
 
 
 class CloudManifestFixtureTests(unittest.TestCase):
+    def test_notification_permission_is_unique_root_scoped_and_unbounded(self):
+        for utf8 in (False, True):
+            with self.subTest(utf8=utf8):
+                base, _ = axml.patch_manifest(_fixture(utf8=utf8, styles=True))
+                before = axml.BinaryXmlDocument.parse(base)
+                encoded, _ = cloud_manifest.add_cloud_components(base)
+                after = axml.BinaryXmlDocument.parse(encoded)
+                notification = [n for n in after.nodes if n.tag == 'uses-permission'
+                                and value(n, 'name') == 'android.permission.POST_NOTIFICATIONS']
+                self.assertEqual(len(notification), 1)
+                permission = notification[0]
+                self.assertIn(permission, after.root.children)
+                self.assertIsNone(permission.namespace)
+                self.assertEqual(len(permission.attributes), 1)
+                self.assertIsNone(permission.attribute('maxSdkVersion'))
+                self.assertEqual(permission.attribute('name').namespace, axml.ANDROID_NS)
+                self.assertEqual(permission.attribute('name').data_type, axml.TYPE_STRING)
+                self.assertEqual(permission.attribute('name').resource_id, 0x01010003)
+                app = next(n for n in after.nodes if n.tag == 'application')
+                self.assertLess(permission.chunk_index, app.chunk_index)
+                old_perms = [value(n, 'name') for n in before.root.children if n.tag == 'uses-permission']
+                perms = [value(n, 'name') for n in after.root.children if n.tag == 'uses-permission']
+                self.assertEqual(Counter(perms), Counter(old_perms) +
+                                 Counter({p: 1 for p in REQUIRED_PERMISSIONS - set(old_perms)}))
+
+    def test_existing_notification_permission_is_preserved_without_duplication(self):
+        for utf8 in (False, True):
+            with self.subTest(utf8=utf8):
+                base, _ = axml.patch_manifest(_fixture(utf8=utf8, extra_permissions=(
+                    'android.permission.POST_NOTIFICATIONS', 'android.permission.INTERNET')))
+                before = axml.BinaryXmlDocument.parse(base)
+                encoded, _ = cloud_manifest.add_cloud_components(base)
+                after = axml.BinaryXmlDocument.parse(encoded)
+                for old in (n for n in before.nodes if n.tag == 'uses-permission'):
+                    matching = [n for n in after.nodes if n.tag == 'uses-permission'
+                                and value(n, 'name') == value(old, 'name')]
+                    self.assertEqual(len(matching), 1)
+                    self.assertEqual(semantic(matching[0]), semantic(old))
+
     def test_utf8_and_utf16_fixtures_preserve_native_chunks_and_provider(self):
         for utf8 in (False, True):
             with self.subTest(utf8=utf8):
@@ -139,9 +181,13 @@ class OriginalCloudManifestTests(unittest.TestCase):
         perms = [value(n, 'name') for n in self.after.root.children if n.tag == 'uses-permission']
         self.assertEqual(perms.count('android.permission.RECEIVE_BOOT_COMPLETED'), 1)
         old_perms = [value(n, 'name') for n in self.before.root.children if n.tag == 'uses-permission']
-        required={'android.permission.'+p for p in ('RECEIVE_BOOT_COMPLETED','FOREGROUND_SERVICE','FOREGROUND_SERVICE_DATA_SYNC','WAKE_LOCK')}
+        required=REQUIRED_PERMISSIONS
         self.assertTrue(required.issubset(perms))
         self.assertEqual(Counter(perms), Counter(old_perms) + Counter({p:1 for p in required-set(old_perms)}))
+        notification = next(n for n in self.after.root.children if n.tag == 'uses-permission'
+                            and value(n, 'name') == 'android.permission.POST_NOTIFICATIONS')
+        self.assertEqual(len(notification.attributes), 1)
+        self.assertIsNone(notification.attribute('maxSdkVersion'))
 
     def test_provider_metadata_and_original_chunks_unchanged(self):
         for tag in ('provider', 'meta-data'):
@@ -176,9 +222,12 @@ class OriginalCloudManifestTests(unittest.TestCase):
         for name in EXPECTED:
             self.assertIn(PREFIX + name, command.stdout)
         self.assertIn('android.permission.BIND_JOB_SERVICE', command.stdout)
+        self.assertIn('android.permission.POST_NOTIFICATIONS', command.stdout)
         badging = subprocess.run([str(AAPT), 'dump', 'badging', str(UNSIGNED)],
                                  capture_output=True, text=True, encoding='utf-8', errors='replace', check=True)
         self.assertIn("package: name='com.sync.cinderbox'", badging.stdout)
+        self.assertIn("versionCode='113007'", badging.stdout)
+        self.assertIn("versionName='0.8.1-cloud.7'", badging.stdout)
         self.assertEqual(badging.stdout.count('launchable-activity:'), 1)
 
 

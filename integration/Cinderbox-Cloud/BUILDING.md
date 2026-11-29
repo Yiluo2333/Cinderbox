@@ -70,6 +70,22 @@ cd integration/Cinderbox-Cloud
 
 完整构建会执行核心、网络和桥接测试，编译生产源码，生成/合并 DEX，修改固定宿主，对齐、签名并验签。最终验证不要使用 `--skip-network` 或 `--skip-bridge`。输出为 `dist/Cinderbox-Cloud-0.8.1-cloud-test.apk` 及校验信息；这些生成目录被 Git 忽略。
 
+cloud.7 构建身份为 com.sync.cinderbox / 0.8.1-cloud.7 / 113007。Manifest 补丁必须生成根级且无 maxSdkVersion 的 android.permission.POST_NOTIFICATIONS，保留既有通知频道 cinderbox_steam_auth 和临时登录前台服务；新增通知授权入口不应改变认证或存档逻辑。发布安装包继续使用既有发布签名，覆盖升级保留用户数据。
+
+通知权限相关本机回归可单独运行 python tools/test_cloud_notifications.py 和 python tools/test_cloud_manifest.py，但它们不能代替最终完整构建与已签名 APK 检查，也不能证明小米真机权限或后台登录已通过。Android 13 及以上的运行时申请应由选择登录方式页顶部或“存档 → 更多”的明确点击触发；设备复核需覆盖拒绝、允许、设置页返回及原通知频道状态；选择登录方式页的通知提示只在未开启时出现，完全开启后整卡隐藏，更多页仍保留状态与设置入口。
+
+cloud.7 已完成未跳过网络或桥接的完整构建，签名、ZIP 对齐及最终 APK 的 10 项独立静态检查通过。安装包为 74,234,301 字节，SHA256 为 c33e7fcaff803f735864ef4277b56489c0ae9e1ef15f2bfaf92d960e6c253128，含 5 个 DEX、24,691 个类；发布证书保持不变。这些是本地构建与静态结果，不等同于手机或真实云端验收。
+
+cloud.7 当前生产源码的通知 helper 61 条、Fragment 50 条断言（8 个实际方法）通过；完整 cloud/core 源码对 Android 35 编译通过，共 62 个类。完整构建后 Python 44 项测试全部通过（54.525 秒）。这些是本机离线检查，不代表小米通知授权或后台 Steam 登录已通过。
+
+cloud.7 在 MuMu 保留已有 Steam 会话覆盖安装，真实系统通知授权弹窗与允许结果已核对；登录方式页不会自动请求权限或开始认证，允许后通知提示整卡隐藏，更多页可进入系统通知设置并在返回后刷新状态。应用通知总开关已开启；原“Steam 登录”频道可关闭并重新开启，返回后状态准确刷新，生产按钮可直接进入该原频道页。Saves 与 SavesCloud 各文件内容哈希、大小及修改时间不变，未发现 FATAL。此检查未重新登录或操作云存档，不代表小米真机或实际后台 Steam 批准验收。
+
+本轮交付由 tools/finalize_cloud7.py 独立绑定最终 APK、源码和实际新证据，并核对 cloud.6 的 455 项冻结归档；不能用历史 finalizer 输出替代。
+
+### cloud.6 历史构建与设备记录
+
+以下数字只属于 cloud.6；该已发布版本的 455 个 APK、源码与证据文件已冻结于本地 evidence/releases/cloud.6-published/，不随 cloud.7 开发改写。不能将其结果作为 cloud.7 的构建或设备证明。
+
 2026-11-29 宿主风格新 APK 已完成未跳过网络或桥接的完整构建，Android 身份为 `com.sync.cinderbox` / `0.8.1-cloud.6` / `113006`；APK 为 74,234,301 字节，SHA256 为 `71170648b89808e2452a4beccdf777717dee37afabdd4072911e0c7a031df5e6`，发布证书 SHA256 保持 `f23edc788c8677458ded1dbe93b1dd17c3743097d90c6153d698741132036611`。验签、ZIP 对齐及 10 项独立 APK 静态检查通过。存档页使用 CloudTheme 的真实宿主主题并统一卡片、按钮及排版，新包主设备 UI、宿主风格、窄屏、前台准备窗口与 Python 41 项均已通过本轮对应检查；独立工具用于核对交付，公开发布与下载校验单独记录于本机发布证据。
 
 b5b7 历史候选的 Android 身份同为 `com.sync.cinderbox` / `0.8.1-cloud.6` / `113006`，当时发布证书为 `f23edc788c8677458ded1dbe93b1dd17c3743097d90c6153d698741132036611`。此前 b5b7 未发布候选为 74,234,301 字节、SHA256 `b5b7f8f143a968320cf7647a7a378859039fa4eb86880070d05c411c333415aa`，含 5 个 DEX、24,689 个类；该候选完整构建、验签、ZIP 对齐、10 项独立静态检查及 Python 41 项通过，但用户提出进一步与宿主统一 UI 后，已因新设计要求被替换，尚未提交、推送或发布。该候选 APK、源码及证据 415 个文件冻结于 `evidence/cloud6-superseded-companion-theme/ARCHIVE.json`。以上 b5b7 数字只属于该历史候选，不属于宿主风格新包。静态审计使用本地 aapt、apksigner、DEX 与元数据，REA 额外检查此前因未配置 JADX MCP JAR 而未运行。新最终交付须独立核对，不能沿用该候选或更早版本的成功。
@@ -116,7 +132,7 @@ python tools/test_cloud_theme_ordinal.py
 
 `run_login_reentry_review.py` 使用上述网络构建所准备的本地 Kotlin／协程依赖，编译当前生产 `NetworkFacade` 并生成模拟 Android、认证与传输夹具；不发起网络请求，不需要 Steam 会话。默认运行当前实现，`--source <NetworkFacade.kt路径>` 可显式选择对照源码。超时用例验证模拟认证产生的短协程超时，没有实际等待生产配置的完整认证时限。cloud.5 历史检查为实际认证器 37 个案例／264 条断言、NetworkFacade 显式模式 19 个案例／73 条断言（包含默认重入 15 个案例／61 条，不重复累加）、Runtime/IPC/调度/队列共 685 条，以及生产 UI 方法 75 条断言通过；这些使用模拟依赖，不能替代真实认证。完整统计见 [VALIDATION.md](VALIDATION.md)。
 
-`tools/finalize_login_fix.py`、`tools/finalize_mobile_approval_fix.py` 分别属于 cloud.4、cloud.5 的历史交付绑定工具；本地归档 `evidence/releases/cloud.4-published/`（210 个文件）及 `evidence/releases/cloud.5-published/`（326 个文件）已冻结，不随 cloud.6 改写。cloud.6 使用 `tools/finalize_cloud6.py` 独立核对本轮 71170648 APK、源码、新测试与设备记录；缺少证据不能生成验收通过，也不能重用历史成功记录补齐。
+`tools/finalize_login_fix.py`、`tools/finalize_mobile_approval_fix.py` 分别属于 cloud.4、cloud.5 的历史交付绑定工具；本地归档 `evidence/releases/cloud.4-published/`（210 个文件）及 `evidence/releases/cloud.5-published/`（326 个文件）已冻结，不随 cloud.6 改写。cloud.6 使用 `tools/finalize_cloud6.py` 独立核对本轮 71170648 APK、源码、新测试与设备记录；缺少证据不能生成验收通过，也不能重用历史成功记录补齐。cloud.7 另以当前新包与对应新证据独立绑定，不能复用这些历史工具的成功输出。
 
 71170648 宿主风格新包已完成未跳过网络或桥接的完整构建，验签、ZIP 对齐及 10 项独立 APK 静态检查通过。该次构建核心 458、网络 3,531、桥接 16 条断言通过；实际生产源码 UI 夹具中，登录 21 个方法／93 条断言、详情/设置 38 个方法／69 条断言，以及 15 个原宿主主题的 501 条主题断言通过，完整 Fragment 对 Android 35 编译通过。新包完整构建后 Python 41 项通过（97.899 秒）。这些本地构建和离线检查不代表真实 Steam 认证、云端完整往返或发布通过；主设备 UI、当前 MuMu 主题的 host 一致性、窄屏与前台准备窗口检查已通过，独立工具用于核对本轮交付。
 

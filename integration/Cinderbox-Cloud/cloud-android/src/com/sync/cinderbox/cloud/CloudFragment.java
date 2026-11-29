@@ -28,7 +28,7 @@ public final class CloudFragment extends Fragment {
     private String account="unbound",steamId="",boundAccount="unbound",accountName="";
     private String viewerSource="local",viewerTab="farmer",viewerTitle="",viewerMessage="";
     private String note="正在连接云进程…",queue="",scheduler="尚未确认",guardKind="",guardDetail="",lastResult="",listMessage="正在读取标准存档…";
-    private boolean authenticated,busy,cloudKnown,listLoaded,listLoading,started,boundRequested,connected,qrWanted,viewerLoading,localAccountDesktopConfirmed,localAccountMobileConfirmed;
+    private boolean authenticated,busy,cloudKnown,listLoaded,listLoading,started,boundRequested,connected,qrWanted,viewerLoading,localAccountDesktopConfirmed,localAccountMobileConfirmed,notificationRequestPending;
     private int lifecycleToken;
     private long lastListAt;
     private final LinkedHashMap<String,Farm> farms=new LinkedHashMap<>();
@@ -44,9 +44,9 @@ public final class CloudFragment extends Fragment {
     private CloudTheme theme;
     private FrameLayout frame;
     private ScrollView scroll;
-    private LinearLayout page,farmList,guardCard,guardCodeControls;
-    private TextView statusText,accountTitle,accountDetails,queueText,scheduleText,listSummary,loginStatus,guardStatus,guardTitle;
-    private Button accountAction,refreshButton,guardCodeSwitch,guardApprove;
+    private LinearLayout page,farmList,guardCard,guardCodeControls,notificationCard;
+    private TextView statusText,accountTitle,accountDetails,queueText,scheduleText,listSummary,loginStatus,guardStatus,guardTitle,notificationStatus;
+    private Button accountAction,refreshButton,guardCodeSwitch,guardApprove,notificationAction;
     private EditText username,password,guard;
     private ImageView qrImage;
     private Bitmap qrBitmap;
@@ -81,6 +81,11 @@ public final class CloudFragment extends Fragment {
         started=false;++lifecycleToken;pending.clear();latest.clear();listLoading=false;viewerLoading=false;
         if(boundRequested&&bindingContext!=null)try{bindingContext.unbindService(connection);}catch(IllegalArgumentException ignored){}
         boundRequested=false;connected=false;service=null;reply=null;bindingContext=null;super.onStop();
+    }
+    @Override public void onResume(){super.onResume();updateNotificationViews();}
+    @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults);
+        if(requestCode==CloudNotifications.REQUEST_CODE){notificationRequestPending=false;updateNotificationViews();}
     }
     @Override public void onDestroyView(){saveScroll();clearSensitive();dismissDialogs();if(frame!=null&&frame.getViewTreeObserver().isAlive())frame.getViewTreeObserver().removeOnGlobalLayoutListener(hostLayout);clearViews();frame=null;theme=null;super.onDestroyView();}
     @Override public void onSaveInstanceState(Bundle state){
@@ -121,7 +126,7 @@ public final class CloudFragment extends Fragment {
         if(LIST.equals(screen))renderList();else if(FARM.equals(screen))renderFarm();else if(LOGIN.equals(screen))renderLogin();else if(MORE.equals(screen))renderMore();else if(ADVANCED.equals(screen))renderAdvanced();else if(DIAGNOSTICS.equals(screen))renderDiagnostics();else if(VIEWER.equals(screen))renderViewer();else renderBackups();
         updateStatus();final int y=positions.containsKey(positionKey())?positions.get(positionKey()):0;final ScrollView target=scroll;target.post(()->{if(scroll==target)target.scrollTo(0,y);});
     }
-    private void clearViews(){guarded.clear();scroll=null;page=null;farmList=null;guardCard=null;guardCodeControls=null;statusText=null;accountTitle=null;accountDetails=null;queueText=null;scheduleText=null;listSummary=null;loginStatus=null;guardStatus=null;guardTitle=null;accountAction=null;refreshButton=null;guardCodeSwitch=null;guardApprove=null;username=null;password=null;guard=null;qrImage=null;}
+    private void clearViews(){guarded.clear();scroll=null;page=null;farmList=null;guardCard=null;guardCodeControls=null;notificationCard=null;statusText=null;accountTitle=null;accountDetails=null;queueText=null;scheduleText=null;listSummary=null;loginStatus=null;guardStatus=null;guardTitle=null;notificationStatus=null;accountAction=null;refreshButton=null;guardCodeSwitch=null;guardApprove=null;notificationAction=null;username=null;password=null;guard=null;qrImage=null;}
 
     private void renderList(){
         LinearLayout heading=new LinearLayout(requireContext());heading.setGravity(Gravity.CENTER_VERTICAL);heading.addView(label("存档",28,"text.primary",true),new LinearLayout.LayoutParams(0,-2,1));heading.addView(textButton("更多",v->navigate(MORE)),new LinearLayout.LayoutParams(-2,-2));page.addView(heading);
@@ -159,6 +164,7 @@ public final class CloudFragment extends Fragment {
         page.addView(textButton(LOGIN_CHOOSE.equals(loginMethod)?"返回存档":"返回登录方式",v->handleBack()));text(page,LOGIN_CHOOSE.equals(loginMethod)?"登录 Steam":loginMethodTitle(),24,"text.primary",true);
         loginStatus=text(page,friendlyMessage(note),14,"text.secondary");
         if(LOGIN_CHOOSE.equals(loginMethod)){
+            renderLoginNotifications(page);
             text(page,"选择一种登录方式",18,"text.primary",true);
             loginOption("扫码登录","使用 Steam 手机应用扫描二维码。",LOGIN_QR);
             loginOption("密码登录·手机确认","输入账号密码，再去 Steam 手机应用批准。",LOGIN_APPROVE);
@@ -182,6 +188,7 @@ public final class CloudFragment extends Fragment {
     private void renderMore(){
         subheading("存档设置");
         LinearLayout a=card(page);text(a,"Steam 账号",20,"card.text",true);accountTitle=text(a,"",18,"card.text");accountDetails=text(a,"",14,"card.textSecondary");a.addView(cardTextButton(authenticated?"查看登录方式":"登录 Steam",v->openLogin()));
+        renderLoginNotifications(page);
         if(authenticated){
             LinearLayout setup=card(page);text(setup,"首次使用：确认同步账号",18,"card.text",true);
             if(!steamId.equals(boundAccount)){text(setup,"1. 使用当前 Steam 账号同步云存档。",14,"card.textSecondary");setup.addView(button("使用此 Steam 账号",v->confirmBind(),true));}
@@ -193,6 +200,24 @@ public final class CloudFragment extends Fragment {
         LinearLayout c=card(page);text(c,"从原版带入存档 · 仅首次需要",18,"card.text",true);text(c,"仅首次从原版带入时使用，平时无需操作。复制"+platformName()+"的原版存档，已有同名农场会跳过。原版文件保留。",14,"card.textSecondary");c.addView(cardTextButton("从原版复制存档",v->confirmImport()));
         LinearLayout r=card(page);r.addView(cardTextButton("高级操作 · 日常无需使用",v->navigate(ADVANCED)));text(r,"批量同步、离线记录和连接诊断。",12,"card.textSecondary");
         if(authenticated){Button logout=textButton("退出 Steam 登录",v->confirm("退出 Steam 登录","退出当前账号。存档、备份和未完成的同步记录会保留。",true,()->send("logout",base(),true)));logout.setTextColor(uiColor("dialog.destructive"));page.addView(logout);}statusText=text(page,"",12,"text.secondary");
+    }
+    private void renderLoginNotifications(LinearLayout parent){
+        LinearLayout notifications=notificationCard=card(parent);text(notifications,"登录通知",18,"card.text",true);notificationStatus=text(notifications,"",14,"card.textSecondary");notifications.addView(notificationAction=cardTextButton("通知设置",v->openLoginNotifications()));updateNotificationViews();
+    }
+    private void updateNotificationViews(){
+        Context context=getContext();if(context==null||!isAdded()||notificationCard==null||notificationStatus==null||notificationAction==null)return;
+        int state=CloudNotifications.state(context);notificationStatus.setText(CloudNotifications.description(state));notificationAction.setText(CloudNotifications.actionTitle(state));notificationAction.setEnabled(!notificationRequestPending);
+        notificationCard.setVisibility(LOGIN.equals(screen)&&LOGIN_CHOOSE.equals(loginMethod)&&state==CloudNotifications.ENABLED?View.GONE:View.VISIBLE);
+    }
+    private void openLoginNotifications(){
+        Context context=getContext();if(context==null||getActivity()==null||!isAdded()||!started||!(MORE.equals(screen)||LOGIN.equals(screen)&&LOGIN_CHOOSE.equals(loginMethod))||notificationRequestPending)return;
+        boolean request=CloudNotifications.canRequestPermission(context,Build.VERSION.SDK_INT>=33&&shouldShowRequestPermissionRationale(CloudNotifications.PERMISSION));
+        if(request&&CloudNotifications.markPermissionRequested(context)){
+            notificationRequestPending=true;
+            try{requestPermissions(new String[]{CloudNotifications.PERMISSION},CloudNotifications.REQUEST_CODE);}
+            catch(RuntimeException ignored){notificationRequestPending=false;if(!CloudNotifications.openSettings(context))toast("无法打开通知设置，请在手机设置中找到本应用的通知。");}
+        }else if(!CloudNotifications.openSettings(context))toast("无法打开通知设置，请在手机设置中找到本应用的通知。");
+        updateNotificationViews();
     }
     private void renderAdvanced(){
         page.addView(textButton("返回设置",v->navigate(MORE)));text(page,"高级操作",24,"text.primary",true);text(page,"日常无需使用。仅在下列情况需要时操作。",14,"text.secondary");

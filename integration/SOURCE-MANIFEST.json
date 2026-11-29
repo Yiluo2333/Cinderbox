@@ -84,8 +84,8 @@
     },
     {
       "path": "cloud-android/src/com/sync/cinderbox/cloud/CloudFragment.java",
-      "sha256": "49429a08adef32fc85afd554c64aa2b25e33274a49617abdea5f0ddad6e7a1d3",
-      "bytes": 56471
+      "sha256": "7c296dee3b455de0b3c164d89d099d87f33225e5a071e3738216fb2bd7798a76",
+      "bytes": 59139
     },
     {
       "path": "cloud-android/src/com/sync/cinderbox/cloud/CloudHooks.java",
@@ -108,6 +108,11 @@
       "bytes": 10018
     },
     {
+      "path": "cloud-android/src/com/sync/cinderbox/cloud/CloudNotifications.java",
+      "sha256": "949a140648a5d8805651dc1543d904bebf25832a6ba4ef25c50881ec41df3499",
+      "bytes": 3923
+    },
+    {
       "path": "cloud-android/src/com/sync/cinderbox/cloud/CloudPaths.java",
       "sha256": "ad142e185984c4e8044eebbf646084fdea14f384b6ada08a44f8567906e544c8",
       "bytes": 10669
@@ -119,8 +124,8 @@
     },
     {
       "path": "cloud-android/src/com/sync/cinderbox/cloud/CloudService.java",
-      "sha256": "d461915853aee334e6676d56f29613e9d4d2c51dea15daae558949f6f18f47d8",
-      "bytes": 7495
+      "sha256": "57ea3b628bde874667bee8d2836a9f2fade063fd4022553948d3b9463f449247",
+      "bytes": 7487
     },
     {
       "path": "cloud-android/src/com/sync/cinderbox/cloud/CloudTheme.java",
@@ -379,7 +384,7 @@
     },
     {
       "path": "tools/axml.py",
-      "sha256": "8b8801431244967eec8f9b73c79518bd75467a426a948e4f2e473e0d7603d53b",
+      "sha256": "d0f9639fef3c755f51036da3949cc391c49d815bb1db997720f51ff228a343f8",
       "bytes": 29427
     },
     {
@@ -404,8 +409,8 @@
     },
     {
       "path": "tools/cloud_manifest.py",
-      "sha256": "88f2bd4de314cce24cfebdcd93941514478999a17c29dac38c7b4f20362b88c0",
-      "bytes": 4316
+      "sha256": "4a85bd9296345e7cbbf75e36e7d8583419af20d11bc4bd8e39913069135bd341",
+      "bytes": 4337
     },
     {
       "path": "tools/device_cloud_smoke.py",
@@ -426,6 +431,11 @@
       "path": "tools/finalize_cloud6.py",
       "sha256": "70eab013efe1963e4dc87cb9d63aa9af807dd4cf4df338c7d0405af144368e53",
       "bytes": 19506
+    },
+    {
+      "path": "tools/finalize_cloud7.py",
+      "sha256": "08160b7b67239b07288d0dc601cf60cc032196e53d8b2a5f810915a0f6fbd016",
+      "bytes": 19868
     },
     {
       "path": "tools/finalize_delivery.py",
@@ -549,18 +559,18 @@
     },
     {
       "path": "tools/test_axml.py",
-      "sha256": "1576f8725959e0bc939380b8f855763e6ef0b1e96d59fea79c3e147e30e19308",
-      "bytes": 15372
+      "sha256": "244eecfdfc04a23b2c5527dba8d885c36f66c83e991cfac4c45e59d8e801adc6",
+      "bytes": 15823
     },
     {
       "path": "tools/test_cloud_fragment_login_methods.py",
-      "sha256": "bed7bc18d463fc2fa2acabf5732b7bb066a2a4127e40f87e5f89a897b451bb77",
-      "bytes": 24891
+      "sha256": "fb39dd01d66d216351894e6cce0f2e2b6da4b8cac84e22ddb879adabb939c72b",
+      "bytes": 24943
     },
     {
       "path": "tools/test_cloud_fragment_save_viewer.py",
-      "sha256": "90e64537d9982b31426b51ad5e0ee3deff132fb3a2c91ff1d099228ebfe90113",
-      "bytes": 26928
+      "sha256": "0930a3b3748a83951c39242ca394ccc24ff4c0334c4e60d3eeb687f7c7a1f872",
+      "bytes": 26975
     },
     {
       "path": "tools/test_cloud_fragment_text_buttons.py",
@@ -569,13 +579,18 @@
     },
     {
       "path": "tools/test_cloud_manifest.py",
-      "sha256": "959cd217bfc948f059c13b629e4e3314a84cdc3f9201d833cb605ecebee05f7b",
-      "bytes": 10450
+      "sha256": "ddfc28e0b9aef0bc4ff456c8a15916a4596b1a4eaeb80e69e5f1384dffb11beb",
+      "bytes": 13733
     },
     {
       "path": "tools/test_cloud_navigation.py",
       "sha256": "8dd2fb2109638f27311b11e07e37fdb688954e6779387bd8fb5b4790a35f8990",
       "bytes": 21119
+    },
+    {
+      "path": "tools/test_cloud_notifications.py",
+      "sha256": "cd631d7f96a0af41ef34e5e30f6deb5e276e4ebb48ef1c533c8a657fc1421eef",
+      "bytes": 31010
     },
     {
       "path": "tools/test_cloud_theme.py",
@@ -608,6 +623,6 @@
       "bytes": 25531
     }
   ],
-  "files": 121,
-  "bytes": 1293725
+  "files": 124,
+  "bytes": 1355040
 }

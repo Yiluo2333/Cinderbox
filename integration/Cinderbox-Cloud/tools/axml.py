@@ -33,8 +33,8 @@ ANDROID_NS = "http://schemas.android.com/apk/res/android"
 OLD_PACKAGE = "com.game.cinderbox"
 NEW_PACKAGE = "com.sync.cinderbox"
 NEW_LABEL = "Cinderbox 云存档版"
-NEW_VERSION_NAME = "0.8.1-cloud.6"
-NEW_VERSION_CODE = 113006
+NEW_VERSION_NAME = "0.8.1-cloud.7"
+NEW_VERSION_CODE = 113007
 
 
 class BinaryXmlError(ValueError):

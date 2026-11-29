@@ -54,7 +54,7 @@ def add_cloud_components(data):
     manifest_end = len(d.chunks)-1
     existing_permissions={n.attribute('name').value for n in d.nodes if n.tag=='uses-permission' and n.attribute('name')}
     perms=[]
-    for permission in ('RECEIVE_BOOT_COMPLETED','FOREGROUND_SERVICE','FOREGROUND_SERVICE_DATA_SYNC','WAKE_LOCK'):
+    for permission in ('RECEIVE_BOOT_COMPLETED','FOREGROUND_SERVICE','FOREGROUND_SERVICE_DATA_SYNC','WAKE_LOCK','POST_NOTIFICATIONS'):
         name='android.permission.'+permission
         if name not in existing_permissions:perms+=nodes('uses-permission',[('name',name)])
     app=next(n for n in d.nodes if n.tag=='application')

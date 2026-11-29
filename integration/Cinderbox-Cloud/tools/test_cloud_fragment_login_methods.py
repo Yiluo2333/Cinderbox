@@ -74,7 +74,7 @@ public class CloudFragmentLoginMethodsTest {
  void render(){renders++;clearSensitive();username=null;password=null;guard=null;qrImage=null;guardCard=null;guardCodeControls=null;guardApprove=null;guardCodeSwitch=null;guardStatus=null;loginStatus=null;guarded.clear();page=new LinearLayout();if(LOGIN.equals(screen))renderLogin();}
  Bundle base(){Bundle b=new Bundle();b.putString("platform","desktop");return b;}
  boolean send(String op,Bundle b,boolean tracked){sentSource=b;if(sendAccepted){requests.add(new Request(op,b));if("qr".equals(op))qrWanted=true;}return sendAccepted;}
- void invalidate(){}void dismissDialogs(){}void refreshList(){refreshes++;}void showQr(String s){qrShown++;}void updateStatus(){updateGuardViews();}
+ void invalidate(){}void dismissDialogs(){}void refreshList(){refreshes++;}void showQr(String s){qrShown++;}void updateStatus(){updateGuardViews();}void renderLoginNotifications(LinearLayout parent){}
 __METHODS__
  static void check(boolean value,String why){checks++;if(!value)throw new AssertionError(why);}
  static void collect(View v,List<Button> buttons){if(v instanceof Button)buttons.add((Button)v);if(v instanceof LinearLayout)for(View c:((LinearLayout)v).children)collect(c,buttons);}

@@ -54,7 +54,8 @@ def _pool(values: list[str], utf8: bool, *, styles: bool = False) -> bytes:
 
 def _fixture(*, utf8: bool = False, styles: bool = False,
              package: str = axml.OLD_PACKAGE, missing_version_name: bool = False,
-             missing_label: bool = False, duplicate_package: bool = False) -> bytes:
+             missing_label: bool = False, duplicate_package: bool = False,
+             extra_permissions: tuple[str, ...] = ()) -> bytes:
     values = [
         "versionCode", "versionName", "name", "label", "authorities", "value",
         axml.ANDROID_NS, "android", "manifest", "package", "application", "activity",
@@ -63,7 +64,7 @@ def _fixture(*, utf8: bool = False, styles: bool = False,
         "androidx.startup.InitializationProvider",
         axml.OLD_PACKAGE + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
         axml.OLD_PACKAGE + ".a;external.provider;" + axml.OLD_PACKAGE + ".b",
-        axml.OLD_PACKAGE + ".metadata", "text", "document payload: 火🔥",
+        axml.OLD_PACKAGE + ".metadata", *extra_permissions, "text", "document payload: 火🔥",
     ]
     ix = {value: index for index, value in enumerate(values)}
 
@@ -104,6 +105,7 @@ def _fixture(*, utf8: bool = False, styles: bool = False,
         start("manifest", attrs) +
         leaf("permission", [attr("name", permission)]) +
         leaf("uses-permission", [attr("name", permission)]) +
+        b"".join(leaf("uses-permission", [attr("name", item)]) for item in extra_permissions) +
         start("application", application_attrs) + unknown +
         leaf("activity", [attr("name", ".LauncherActivity"),
                           attr("label", 0x7F0F0021, axml.TYPE_REFERENCE)]) +
@@ -129,6 +131,9 @@ class BinaryXmlTests(unittest.TestCase):
                 patched, report = axml.patch_manifest(original)
                 after = axml.BinaryXmlDocument.parse(patched)
                 self.assertEqual(after.package, axml.NEW_PACKAGE)
+                self.assertEqual(after.root.attribute("versionCode").value, 113007)
+                self.assertEqual(after.root.attribute("versionName").value, "0.8.1-cloud.7")
+                self.assertEqual(report["new_version"], {"code": 113007, "name": "0.8.1-cloud.7"})
                 self.assertEqual(after.pool.utf8, utf8)
                 self.assertEqual(after.header[8:], b"ROOT")
                 self.assertEqual(after.pool.chunk.original[28:32], b"EXT!")
@@ -213,8 +218,8 @@ class BinaryXmlTests(unittest.TestCase):
                                   "name": 2, "label": 3, "authorities": 3}))
         self.assertEqual(len(report["appended_strings"]), 7)
         self.assertEqual(after.package, axml.NEW_PACKAGE)
-        self.assertEqual(after.root.attribute("versionCode").value, 113006)
-        self.assertEqual(after.root.attribute("versionName").value, "0.8.1-cloud.6")
+        self.assertEqual(after.root.attribute("versionCode").value, 113007)
+        self.assertEqual(after.root.attribute("versionName").value, "0.8.1-cloud.7")
         labels = [attr.value for node in after.nodes for attr in node.attributes if attr.name == "label"]
         self.assertEqual(labels, [axml.NEW_LABEL] * 3)
         self.assertEqual([node.tag for node in before.nodes], [node.tag for node in after.nodes])
