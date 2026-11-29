@@ -1,10 +1,26 @@
-# 单 APK 云存档集成源码
+# 星露云盒：单 APK 云存档集成源码
 
 这里是以固定 Cinderbox 0.8.1 APK 为宿主的二进制混合集成工程，不是可从零编译原 Cinderbox 的 C# 工程。它包含新增 Android/Java 页面与云进程、纯 Java 同步核心、Kotlin Steam 网络闭包、SMAPI 桥接模组及精确宿主补丁。
 
 构建需要先按 [BUILDING.md](BUILDING.md) 准备外部工具、固定原 APK 和匹配的 SMAPI 引用。构建脚本会拒绝未知的宿主输入。公开仓库不含本地验收截图、账号记录或私钥；交付审计工具依赖实际本地报告，fresh clone 不能凭空重建原设备证据。
 
-## cloud.8 后台登录恢复测试版（待真机验收）
+## 1.0.0 当前交付范围
+
+星露云盒由 **Yiluo2333** 在 `Yiluo2333/StardewCloudBox` 独立维护，仓库已脱离 GitHub fork 关系。当前正式版本标识为 `1.0.0` / versionCode `1000000`，交付文件名为 `StardewCloudBox-1.0.0.apk`。包名继续使用 `com.sync.cinderbox`，沿用既有发布签名，供同签名 cloud.8 及此前云存档版覆盖升级；不卸载、不清除数据。内部模块目录和 Java／托管类型名保留原有名称。
+
+本轮已完成桥接品牌迁移后不跳过网络或桥接的完整构建、签名与 ZIP 对齐检查，71 项 Python 离线测试通过（84.750 秒）；独立 APK 静态复核和视觉审计以绑定本包的本轮报告为准。安装包为 74,262,973 字节，SHA256 为 `6286e3acaf5f3e7c8e88ff76ae9f06b96f073095182ed34a23475d37316adcb0`。详细结果和实际设备验收范围见 [VALIDATION.md](VALIDATION.md)，不沿用下列旧版数字。用户后来明确确认 cloud.8“第八版能正常登录了”；此反馈只覆盖该用户的登录复测，不扩展为三种登录方式、故障恢复、游戏／SMAPI、完整云端往返和设备兼容全部通过。
+
+已加入旧桥接 manifest 的品牌迁移：仅识别已知旧文件哈希，在锁保护下原子替换为内置品牌信息；自定义文件或不存在的目录直接跳过，不修改桥接 DLL、存档或账号数据。
+
+更新检查失败的可见前缀已通过精确托管字面量补丁改为“检查星露云盒更新失败：”，保留原异常后缀和网络逻辑。
+
+本轮 MuMu 实际覆盖升级链为“冻结 cloud.8 → 74ef 候选 → f7b 候选 → 最终 6286 包（1.0.0）”，不是重新执行 cloud.8 到最终包的单步升级。首页品牌与版本、Discord 移除、四项底栏、可滚动制作团队及署名、更新卡片与模组页品牌已核对；保留已有 Steam 会话、应用 UID、原安装时间与通知权限，Saves／SavesCloud 文件内容哈希、大小和修改时间与 cloud.8 基线一致。升级链中 desktop 与 mobile 既存桥接 manifest 均由应用迁移，最终包已复核两平台品牌信息、桥接 DLL 内容、大小和修改时间不变，未留临时文件。此轮未重新认证、操作云端传输或进入游戏，未读取私有账号数据库；主题、平台选择、账号绑定、队列及备份不能仅凭身份兼容或页面可见性全部标为通过。
+
+本页记录本轮构建和验收；公开发布状态及下载以 [v1.0.0 Release](https://github.com/Yiluo2333/StardewCloudBox/releases/tag/v1.0.0) 为准。
+
+## cloud.8 已发布版本历史：后台登录恢复
+
+以下保留 cloud.8 交付时记录，“本版”“本轮”“待真机验收”仅指当时状态。后续用户已确认 cloud.8 能正常登录；原始待验收表述不覆盖该反馈，也不作为 1.0.0 的结果。该版 APK、源码、文档和证据已冻结于本地 `evidence/releases/cloud.8-published/`。
 
 用户确认 Redmi K70、HyperOS 3 使用最新版 cloud.7 后，切到 Steam 仍会断开，保持小窗才可登录；将省电策略设为“无限制”后也仍然断开。因此不能把通知授权或修改省电设置表述为已证实的修复，也不能据此判定系统、网络或服务中的某一项是唯一原因。用户另观察到：在 Steam 中批准时通知仍在，回到 Cinderbox 后通知消失并报断线；此先后关系尚不能确定断线或服务结束的原因。
 
@@ -68,7 +84,7 @@ cloud.4 历史版本处理了自动恢复会话与手动登录竞争、重复扫
 
 cloud.5 历史交付由独立工具 `tools/finalize_mobile_approval_fix.py` 绑定，APK、源码与证据已冻结于本地 `evidence/releases/cloud.5-published/`，共 326 个文件，不随 cloud.6 开发改写。该版最终 APK 为 74,213,821 字节，SHA256 为 `5e3eddfdd81b9f1c0de89e757e2f087f24fa88b6666a9a6d97a577e64fda2539`；40 项 Python 测试及认证、运行时离线回归通过，MuMu 仅验证保留已有会话的安装和导航。这些历史结果不能证明 cloud.6。真实手机三方式及后台认证、只读内容准确性、完整游戏与 SMAPI、存档隔离、真实云端往返、故障恢复、ARM64 和 16KB 页兼容继续待验收。
 
-模块：
+## 当前模块
 
 - `cloud-android/src`：原 LauncherActivity 内的第四个 AndroidX Fragment 页面、IPC、独立 `:cloud` 进程、队列、锁与 JobScheduler。
 - `cloud-core`：内容哈希/基线比较、冲突策略、不可变快照、备份和目录事务恢复；cloud.6 增加只读存档详情解析。
@@ -76,6 +92,6 @@ cloud.5 历史交付由独立工具 `tools/finalize_mobile_approval_fix.py` 绑�
 - `bridge`：仅在新包启用的 SMAPI 保存事件桥接，生成一致快照和 ready 标记后通知云进程。
 - `tools`：原宿主身份、DEX hook、托管路径/更新来源及 assembly-store 补丁；本机测试和显式设备测试工具。
 
-更新卡片使用 Yiluo2333/Cinderbox 的最新 Release；标签去掉前导 v 后须等于 Android versionName，cloud.7 对应 v0.8.1-cloud.7。本地完整构建不等于已经发布；cloud.7 需独立核对最终 APK、源码、通知权限及实际新证据，不使用 tools/finalize_cloud6.py 的历史成功记录代替。公开发布与下载校验单独记录于本机发布证据。每次发行只附一个 APK，其他资产可为文本校验或说明。原版本比较器按点分段整数处理，不能视为完整 SemVer；同一 cloud 版本线继续用 .8、.9 递增，跨主/补丁版本前需另行处理比较规则。GitHub latest 可见性不表示测试版已通过全部手机与云端验收。
+更新卡片名称为“星露云盒”，使用 `Yiluo2333/StardewCloudBox` 的最新 Release；标签去掉前导 `v` 后须等于 Android versionName，1.0.0 对应 `v1.0.0`。本地完整构建不等于已经发布；1.0.0 必须独立核对最终 APK 的身份、签名、源码及本轮实际证据，不以 cloud.8 或更早 finalizer 的历史成功记录代替。公开发布与下载校验单独记录于本机发布证据。每次发行只附一个 APK，其他资产可为文本校验或说明。版本比较必须覆盖旧 `0.8.1-cloud.*` 到 `1.0.0` 的升级路径；不能仅凭 GitHub latest 可见性或“正式版”名称判定全部手机与云端验收通过。
 
 发布版包名为 `com.sync.cinderbox`，原版包名为 `com.game.cinderbox`。新版标准存档目录为 `SavesCloud`，不要直接用暂存文件覆盖 live 存档。首次真实测试须先备份，使用可以用于测试的本地与云端农场，并保留原版。

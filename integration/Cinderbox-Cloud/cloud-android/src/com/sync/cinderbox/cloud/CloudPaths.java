@@ -94,6 +94,59 @@ final class CloudPaths {
         JSONObject o=new JSONObject();o.put("schemaVersion",1);o.put("steamId",id);o.put("bindingGeneration",prefs.getLong("generation",0));
         atomic(new File(platform(p),"CloudContext.json"),o.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
+    /** Refresh only the shipped cloud.8 display manifest; never deploy a mod or enter preflight. */
+    static void refreshBridgeBranding(Context c)throws Exception {
+        if(!"com.sync.cinderbox".equals(c.getPackageName()))return;
+        byte[] indexBytes=bridgeAsset(c,"index.json",16384);
+        JSONObject index=new JSONObject(new String(indexBytes,java.nio.charset.StandardCharsets.UTF_8));
+            if(index.getInt("schemaVersion")!=1)throw new IOException("桥接索引版本错误");
+            JSONArray items=index.getJSONArray("files");String expected=null;
+            for(int i=0;i<items.length();i++){JSONObject item=items.getJSONObject(i);if("manifest.json".equals(item.getString("name"))){
+                if(expected!=null)throw new IOException("桥接清单重复");expected=item.getString("sha256");}}
+            if(expected==null||!expected.matches("[0-9a-f]{64}"))throw new IOException("桥接清单索引错误");
+            byte[] replacement=bridgeAsset(c,"manifest.json",16384);
+            if(!expected.equals(bridgeDigest(replacement)))throw new IOException("桥接清单资源校验失败");
+            JSONObject next=new JSONObject(new String(replacement,java.nio.charset.StandardCharsets.UTF_8));
+        File root=state(c);FileLock gate=fileLock(new File(root,"launch.lock")),game=null;
+        if(gate==null)return;
+        try{
+            game=fileLock(new File(root,"game.lock"));if(game==null)return;
+            Path external=android.os.Environment.getExternalStorageDirectory().toPath().toRealPath();
+            for(String p:new String[]{"desktop","mobile"}){
+                Path folder=external.resolve("StardewValley/"+p+"/Mods/Cinderbox.CloudBridge"),manifest=folder.resolve("manifest.json");
+                if(!existingBridgeFolder(external,folder)||!Files.isRegularFile(manifest,LinkOption.NOFOLLOW_LINKS))continue;
+                byte[] previous=bridgeManifest(manifest);
+                if(!"062b8ab3164520506b07b1e14a1caa1bf7c4a7065964989846e2b5d6384b42a1".equals(bridgeDigest(previous)))continue;
+                JSONObject old=new JSONObject(new String(previous,java.nio.charset.StandardCharsets.UTF_8));
+                if(old.length()!=next.length())throw new IOException("桥接清单身份字段改变");
+                Iterator<String> keys=old.keys();while(keys.hasNext()){String key=keys.next();
+                    if(!next.has(key)||(!"Name".equals(key)&&!"Author".equals(key)&&!"Description".equals(key)&&!old.get(key).toString().equals(next.get(key).toString())))throw new IOException("桥接清单身份字段改变");}
+                Path temp=folder.resolve("manifest.json.branding-"+UUID.randomUUID());
+                try{
+                    try(FileChannel out=FileChannel.open(temp,StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE,LinkOption.NOFOLLOW_LINKS)){
+                        java.nio.ByteBuffer buffer=java.nio.ByteBuffer.wrap(replacement);while(buffer.hasRemaining())out.write(buffer);out.force(true);}
+                    if(!existingBridgeFolder(external,folder)||!Files.isRegularFile(manifest,LinkOption.NOFOLLOW_LINKS)||!Arrays.equals(previous,bridgeManifest(manifest)))continue;
+                    Files.move(temp,manifest,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+                }finally{Files.deleteIfExists(temp);}
+            }
+        }finally{unlock(game);unlock(gate);}
+    }
+    private static boolean existingBridgeFolder(Path root,Path folder){
+        Path current=root;for(Path part:root.relativize(folder)){current=current.resolve(part);if(!Files.isDirectory(current,LinkOption.NOFOLLOW_LINKS))return false;}return true;
+    }
+    private static byte[] bridgeAsset(Context c,String name,int limit)throws IOException {
+        try(InputStream in=c.getAssets().open("cloud-bridge/"+name)){return bridgeBytes(in,limit);}
+    }
+    private static byte[] bridgeManifest(Path path)throws IOException {
+        try(InputStream in=Files.newInputStream(path,StandardOpenOption.READ,LinkOption.NOFOLLOW_LINKS)){return bridgeBytes(in,16384);}
+    }
+    private static byte[] bridgeBytes(InputStream in,int limit)throws IOException {
+        ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] bytes=new byte[1024];int count;
+        while((count=in.read(bytes))!=-1){if(out.size()+count>limit)throw new IOException("桥接清单过大");out.write(bytes,0,count);}return out.toByteArray();
+    }
+    private static String bridgeDigest(byte[] bytes)throws Exception {
+        StringBuilder out=new StringBuilder();for(byte b:MessageDigest.getInstance("SHA-256").digest(bytes))out.append(String.format(Locale.ROOT,"%02x",b&255));return out.toString();
+    }
     static void installBridge(Context c,LaunchLease lease)throws Exception {
         synchronized(lease){requireLease(lease);if(lease.game==null||!lease.game.isValid())throw new IOException("部署桥接文件必须持有存档锁");}
         if(!"com.sync.cinderbox".equals(c.getPackageName()))throw new IOException("应用身份错误");

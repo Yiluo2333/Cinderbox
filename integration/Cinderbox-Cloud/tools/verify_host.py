@@ -334,7 +334,16 @@ def compare_zip_payloads(source: zipfile.ZipFile, target: zipfile.ZipFile, basel
         counts[category] += 1
         if before != after:
             changed.append({"name": name, "source_sha256": sha256(before), "target_sha256": sha256(after), "source_size": len(before), "target_size": len(after)})
-            if baseline or name not in ("AndroidManifest.xml", NATIVE_MEMBER):
+            resource_branding = False
+            if not baseline and name == "resources.arsc":
+                from patch_resources import verify_resources
+                try:
+                    verify_resources(before, after)
+                    resource_branding = True
+                except ValueError:
+                    # Unsupported tables remain ordinary protected-member violations.
+                    resource_branding = False
+            if baseline or (name not in ("AndroidManifest.xml", NATIVE_MEMBER) and not resource_branding):
                 violations.append(name)
     return {"ok": not (missing or added or violations), "comparison": "uncompressed ZIP entry bytes; ZIP compression, alignment and APK signing block may differ", "source_entry_count": len(source_names), "target_entry_count": len(target_names), "compared_non_signature_members": sum(counts.values()), "category_counts": dict(counts), "changed_members": changed, "unexpected_changed_members": violations, "missing_members": missing, "added_members": added, "source_signature_members": sorted(source_signatures), "target_signature_members": sorted(target_signatures)}
 

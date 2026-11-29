@@ -1,8 +1,8 @@
 {
-  "Name": "Cinderbox Cloud Bridge",
-  "Author": "Cinderbox Cloud",
+  "Name": "星露云盒存档桥接",
+  "Author": "Yiluo2333",
   "Version": "0.1.0",
-  "Description": "Publishes isolated, account-bound save snapshots for Cinderbox Cloud.",
+  "Description": "为星露云盒生成隔离且绑定账号的存档快照。",
   "UniqueID": "Cinderbox.CloudBridge",
   "EntryDll": "Cinderbox.CloudBridge.dll",
   "MinimumApiVersion": "4.5.2",

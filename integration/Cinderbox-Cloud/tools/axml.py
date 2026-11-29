@@ -32,9 +32,9 @@ UTF8_FLAG = 0x00000100
 ANDROID_NS = "http://schemas.android.com/apk/res/android"
 OLD_PACKAGE = "com.game.cinderbox"
 NEW_PACKAGE = "com.sync.cinderbox"
-NEW_LABEL = "Cinderbox 云存档版"
-NEW_VERSION_NAME = "0.8.1-cloud.8"
-NEW_VERSION_CODE = 113008
+NEW_LABEL = "星露云盒"
+NEW_VERSION_NAME = "1.0.0"
+NEW_VERSION_CODE = 1000000
 
 
 class BinaryXmlError(ValueError):

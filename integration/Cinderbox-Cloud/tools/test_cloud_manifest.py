@@ -226,8 +226,8 @@ class OriginalCloudManifestTests(unittest.TestCase):
         badging = subprocess.run([str(AAPT), 'dump', 'badging', str(UNSIGNED)],
                                  capture_output=True, text=True, encoding='utf-8', errors='replace', check=True)
         self.assertIn("package: name='com.sync.cinderbox'", badging.stdout)
-        self.assertIn("versionCode='113008'", badging.stdout)
-        self.assertIn("versionName='0.8.1-cloud.8'", badging.stdout)
+        self.assertIn("versionCode='1000000'", badging.stdout)
+        self.assertIn("versionName='1.0.0'", badging.stdout)
         self.assertEqual(badging.stdout.count('launchable-activity:'), 1)
 
 

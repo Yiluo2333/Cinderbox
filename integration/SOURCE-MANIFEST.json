@@ -44,8 +44,8 @@
     },
     {
       "path": "bridge/manifest.json",
-      "sha256": "062b8ab3164520506b07b1e14a1caa1bf7c4a7065964989846e2b5d6384b42a1",
-      "bytes": 316
+      "sha256": "99f1153431263b08dbbb9cb04f8731391fe43c972eb09e02f70c33ffc5db3633",
+      "bytes": 303
     },
     {
       "path": "bridge/ModEntry.cs",
@@ -84,8 +84,8 @@
     },
     {
       "path": "cloud-android/src/com/sync/cinderbox/cloud/CloudBackgroundLogin.java",
-      "sha256": "bf7803934a298aee76305693a6418ed24047fc1346162d6236410ef75b347f04",
-      "bytes": 3153
+      "sha256": "4202fbdaf8be00386480baf2bd80c6bfab75d794b99c9dafc06a6c518e2a4a00",
+      "bytes": 3159
     },
     {
       "path": "cloud-android/src/com/sync/cinderbox/cloud/CloudFragment.java",
@@ -94,8 +94,8 @@
     },
     {
       "path": "cloud-android/src/com/sync/cinderbox/cloud/CloudHooks.java",
-      "sha256": "2c91ced63833d8494bec38595272a798161fa8efb33c84248150efd8e853b036",
-      "bytes": 10230
+      "sha256": "4c7262da96ac19478b775dbd6bb0404782f803a98a5fca72970e005fdfcc841a",
+      "bytes": 10493
     },
     {
       "path": "cloud-android/src/com/sync/cinderbox/cloud/CloudIpc.java",
@@ -124,8 +124,8 @@
     },
     {
       "path": "cloud-android/src/com/sync/cinderbox/cloud/CloudPaths.java",
-      "sha256": "ad142e185984c4e8044eebbf646084fdea14f384b6ada08a44f8567906e544c8",
-      "bytes": 10669
+      "sha256": "c5b41c4592ecc6c1980d82aa360202117cabc5336539f953a0b8f5395fb2ee22",
+      "bytes": 15552
     },
     {
       "path": "cloud-android/src/com/sync/cinderbox/cloud/CloudRuntime.java",
@@ -329,8 +329,8 @@
     },
     {
       "path": "cloud-network/src/main/kotlin/com/sync/cinderbox/cloud/network/steam/SteamAuthenticator.kt",
-      "sha256": "ab4d8964ea5a11eca41e7ee2479efc74db9a5565db43b195f7420f6ec9442114",
-      "bytes": 43261
+      "sha256": "2fcf48546791723d2d3a335344dcee929028e1b8a92a3f9d3b624c5f60c0a459",
+      "bytes": 43231
     },
     {
       "path": "cloud-network/src/main/kotlin/com/sync/cinderbox/cloud/network/steam/SteamClientManager.kt",
@@ -394,13 +394,13 @@
     },
     {
       "path": "tools/axml.py",
-      "sha256": "a7dfd9f650529a6d166b55c31129cd50e04f4523b2b858948f4fcef7d8b0e5e8",
-      "bytes": 29427
+      "sha256": "bb527a3509b1ad27e1a49625319b8333f7c973460e397a24df1d22c951f94ca6",
+      "bytes": 29410
     },
     {
       "path": "tools/build_cloud.py",
-      "sha256": "f9091d0576cd1ff4335c3c5bdf196445a08a24d287efc8b8ac1ca5a3fc07d5b3",
-      "bytes": 14430
+      "sha256": "c33a4f76671eaac36d2ec35c63675e2b42964526f384111692e8c01fd761f717",
+      "bytes": 15640
     },
     {
       "path": "tools/build_cloud_network.py",
@@ -409,8 +409,8 @@
     },
     {
       "path": "tools/build_host.py",
-      "sha256": "81ba8b3a4f3df8d25e78b3c5ffeb4011ef2d182c7a0f34b9207a31957c14cc50",
-      "bytes": 7963
+      "sha256": "878ae2b2a00fb6b8f96d18b196e32ef919e60931857d0510138d7535023c69d1",
+      "bytes": 9053
     },
     {
       "path": "tools/build_ui_classpath.py",
@@ -468,14 +468,24 @@
       "bytes": 14376
     },
     {
+      "path": "tools/finalize_stable.py",
+      "sha256": "c712493d110ace3c4ffec1de3cc91c8a7f82ee702abcf04c5f1669746dac6d72",
+      "bytes": 12237
+    },
+    {
       "path": "tools/InspectNavigationDex.java",
       "sha256": "561f678c30b329d5f3e91ff63aa9d7c596226e2dc2201ce3c5076107bbc3eb13",
       "bytes": 1158
     },
     {
       "path": "tools/patch_managed.py",
-      "sha256": "05621456f779b3966d35212ea00a615809a435e1dc8e9e78a622f9f42235e759",
-      "bytes": 16987
+      "sha256": "652f6bb47c158f3346924e926717a6485bf161391ea564c0950533cbca53d009",
+      "bytes": 21462
+    },
+    {
+      "path": "tools/patch_resources.py",
+      "sha256": "61491cc2571f29e9b3faf54f3e456e5c35202eba1c2f5e1eb3e90f1e9fdb4376",
+      "bytes": 16147
     },
     {
       "path": "tools/patch_store.py",
@@ -524,8 +534,8 @@
     },
     {
       "path": "tools/review-harnesses/run_hooks_review.py",
-      "sha256": "e8f5846ee819f5c5e4a6c01beac93b0f6c89f9e61455e7a419c52ed914844f1c",
-      "bytes": 15673
+      "sha256": "3e3cf721ff4785f3d298a94954df550f4c0352d7adbdb228e2d36a4021928db2",
+      "bytes": 15914
     },
     {
       "path": "tools/review-harnesses/run_ipc_review.py",
@@ -544,8 +554,8 @@
     },
     {
       "path": "tools/review-harnesses/run_paths_review.py",
-      "sha256": "40e0fc0d451e6cf5680e4e803c9a73d4ab62ec54d5ba3793323a062a2e1ea152",
-      "bytes": 7682
+      "sha256": "fb11e14564626a8351ba6258fc3fa70591916b081e2fb10a792319d9da8021cb",
+      "bytes": 8043
     },
     {
       "path": "tools/review-harnesses/run_queue_review.py",
@@ -579,13 +589,18 @@
     },
     {
       "path": "tools/test_axml.py",
-      "sha256": "78c520038a427320bc65009d2625100e1a08088f4cb19a6778184006a4722f52",
-      "bytes": 15823
+      "sha256": "8a9a84c9404628f5d5e7a6cd6b51256a2f191247ac21c6cdc6de9924856bfc5e",
+      "bytes": 15802
+    },
+    {
+      "path": "tools/test_bridge_branding.py",
+      "sha256": "7e81215c263c2a53add72cb9b75934cd78cc822b136f8e37e88881f32c1564db",
+      "bytes": 12158
     },
     {
       "path": "tools/test_cloud_background_login.py",
-      "sha256": "d8da98d0d99dcb2cd4c08e58ab24a4a65f88c689caa6fb0850841061edddeb7f",
-      "bytes": 11985
+      "sha256": "27b9e70c25d48a2ed99515adc73a581ccf3bd45953bad4127c7a6ce071910e57",
+      "bytes": 11988
     },
     {
       "path": "tools/test_cloud_fragment_login_methods.py",
@@ -609,8 +624,8 @@
     },
     {
       "path": "tools/test_cloud_manifest.py",
-      "sha256": "5c4ed827546b5e4b85c53196d001d8b1f14dbd1f9eb312893bb526d11c8abf97",
-      "bytes": 13733
+      "sha256": "c692b9d781fefdae6f9434369d955d4e075e875ef7567b6fe86d09877ff66c75",
+      "bytes": 13726
     },
     {
       "path": "tools/test_cloud_navigation.py",
@@ -639,8 +654,18 @@
     },
     {
       "path": "tools/test_patch_managed.py",
-      "sha256": "f8fbf475f1748daf7c13278ad9b5da151790f50312d78fb6d14a42ab67c92dc3",
-      "bytes": 9461
+      "sha256": "f0d946a531bdb65ff35df02c4479c41d7491bbe97ed7172a15356067b15b5577",
+      "bytes": 17701
+    },
+    {
+      "path": "tools/test_patch_resources.py",
+      "sha256": "a40630248d6fbf86562ce40aab122279960e3a8568f857f5b7944f72fd272cd8",
+      "bytes": 17260
+    },
+    {
+      "path": "tools/test_release_identity.py",
+      "sha256": "f77447042c408f5427343ad7d86f97db1cf155eade38f6de8e3ad24c791d66d5",
+      "bytes": 2490
     },
     {
       "path": "tools/test_verify_host.py",
@@ -649,10 +674,10 @@
     },
     {
       "path": "tools/verify_host.py",
-      "sha256": "b2d890094062303a03b94a5041854963d365faa5a2c6f1a13cbcdd16790064f1",
-      "bytes": 25531
+      "sha256": "d6bc20d76d3381ecbe87e274d319d6be1e8ea22546a4be386b776771957438de",
+      "bytes": 26001
     }
   ],
-  "files": 130,
-  "bytes": 1459872
+  "files": 135,
+  "bytes": 1541318
 }

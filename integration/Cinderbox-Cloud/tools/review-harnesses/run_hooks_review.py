@@ -4,6 +4,7 @@ import json, subprocess
 ROOT=next(p for p in Path(__file__).resolve().parents if (p/'cloud-android/src').is_dir());BASE=ROOT/'build/review-harnesses/hooks'
 SRC=BASE/'src';OUT=BASE/'classes'
 files={
+'android/content/res/AssetManager.java':'''package android.content.res;public class AssetManager {public java.io.InputStream open(String path)throws java.io.IOException{throw new java.io.IOException("No assets in lifecycle fixture");}}''',
 'android/content/Context.java':'''package android.content;import java.io.*;import android.content.res.AssetManager;public class Context {public static final int BIND_AUTO_CREATE=1;public File files;public String getPackageName(){return "com.sync.cinderbox";}public File getFilesDir(){return files;}public Context getApplicationContext(){return this;}public SharedPreferences getSharedPreferences(String n,int m){return (k,d)->d;}public AssetManager getAssets(){return null;}public boolean bindService(Intent i,ServiceConnection c,int f){return false;}public void unbindService(ServiceConnection c){}}''',
 'android/content/SharedPreferences.java':'''package android.content;public interface SharedPreferences {String getString(String k,String d);default long getLong(String k,long d){return d;}}''',
 'android/content/ContextWrapper.java':'''package android.content;public class ContextWrapper extends Context {public Context getBaseContext(){return this;}}''',

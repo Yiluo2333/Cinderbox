@@ -1,8 +1,8 @@
-"""Build the single-package cloud test APK; no user session inputs are read."""
+"""Build the signed StardewCloudBox release APK; no user session inputs are read."""
 from __future__ import annotations
 import argparse, copy, hashlib, json, os, re, struct, sys, zipfile
 from pathlib import Path
-from build_host import ROOT, TOOLS, SOURCE_SHA256, digest, run, signing_material, is_old_signature
+from build_host import ROOT, TOOLS, SOURCE_SHA256, RELEASE_CERT_SHA256, digest, run, release_signing_material, is_old_signature
 
 def dex_classes(data):
     if data[:4]!=b'dex\n': raise ValueError('Not DEX')
@@ -15,7 +15,8 @@ def dex_classes(data):
     return {string(struct.unpack_from('<I',data,to+4*struct.unpack_from('<I',data,co+32*i)[0])[0]) for i in range(nc)}
 
 def build(source,skip_network=False,skip_bridge=False):
-    from axml import patch_manifest
+    from axml import patch_manifest, NEW_LABEL, NEW_VERSION_NAME, NEW_VERSION_CODE
+    from patch_resources import patch_resources, verify_resources
     from cloud_manifest import add_cloud_components
     from verify_host import patch_native_identity
     from patch_managed import patch_managed, patch_core_updates
@@ -26,11 +27,14 @@ def build(source,skip_network=False,skip_bridge=False):
     work=ROOT/'build/cloud';work.mkdir(parents=True,exist_ok=True)
     evidence=ROOT/'evidence';evidence.mkdir(exist_ok=True)
     java=TOOLS/'jdk-17.0.21.1+2/bin'; bt=TOOLS/'android-sdk/build-tools/35.0.0'; android=TOOLS/'android-sdk/platforms/android-35/android.jar'
+    key,password=release_signing_material(java.parent)
+    network_source_sha256={p.relative_to(ROOT).as_posix():digest(p) for p in sorted((ROOT/'cloud-network/src/main').rglob('*.kt'))}
     core_log=run(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',str(ROOT/'cloud-core/build.ps1')])
     (evidence/'core-tests-jvm.txt').write_text(core_log,encoding='utf-8')
     if not skip_network:
         network_log=run([sys.executable,str(ROOT/'tools/build_cloud_network.py'),'--test'])
         (evidence/'network-build-tests.txt').write_text(network_log,encoding='utf-8')
+        if any(digest(ROOT/name)!=value for name,value in network_source_sha256.items()):raise ValueError('Network source changed during compilation')
     if not skip_bridge:
         bridge_log=run(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',str(ROOT/'bridge/build.ps1')])
         (evidence/'bridge-build-tests.txt').write_text(bridge_log,encoding='utf-8')
@@ -103,6 +107,7 @@ def build(source,skip_network=False,skip_bridge=False):
         # D8 may add desugaring synthetic classes; all declared inputs must remain.
         if not seen.issubset(allclasses):raise ValueError('DEX dropped declared input classes')
         manifest,identity=patch_manifest(original.read('AndroidManifest.xml'));manifest,components=add_cloud_components(manifest)
+        resources,resources_report=patch_resources(original.read('resources.arsc'))
         native,native_report=patch_native_identity(original.read('lib/arm64-v8a/libxamarin-app.so'))
         original_store=original.read('lib/arm64-v8a/libassembly-store.so')
         hostdlls=extract_assemblies(original_store,['Cinderbox.dll','Cinderbox.Core.dll'])
@@ -117,14 +122,14 @@ def build(source,skip_network=False,skip_bridge=False):
         notices=ROOT/'cloud-network/build/third-party-notices.zip'
         if not notices.is_file():raise ValueError('Missing dependency license archive')
         bridgefiles['assets/cloud-licenses/third-party-notices.zip']=notices.read_bytes()
-        bridgefiles['assets/cloud-licenses/README.txt']=b'Third-party dependency metadata and license notices. Source and build records accompany the test APK.\n'
+        bridgefiles['assets/cloud-licenses/README.txt']=b'Third-party dependency metadata and license notices. Source and build records accompany the release APK.\n'
         with zipfile.ZipFile(zxing[0]) as qrjar:
             for name in qrjar.namelist():
                 if name.startswith('META-INF/') and any(word in name.upper() for word in ('LICENSE','NOTICE')):
                     bridgefiles['assets/cloud-licenses/zxing-3.5.3/'+name.rsplit('/',1)[-1]]=qrjar.read(name)
         for pom in zxing[0].parent.parent.glob('*/core-3.5.3.pom'):
             bridgefiles['assets/cloud-licenses/zxing-3.5.3/core-3.5.3.pom']=pom.read_bytes()
-        replacements={'AndroidManifest.xml':manifest,'lib/arm64-v8a/libxamarin-app.so':native,'lib/arm64-v8a/libassembly-store.so':store,**{p.name:p.read_bytes() for p in produced},**bridgefiles}
+        replacements={'AndroidManifest.xml':manifest,'resources.arsc':resources,'lib/arm64-v8a/libxamarin-app.so':native,'lib/arm64-v8a/libassembly-store.so':store,**{p.name:p.read_bytes() for p in produced},**bridgefiles}
         removed=[];unsigned=work/'cloud-unsigned.apk'
         with zipfile.ZipFile(unsigned,'w',allowZip64=True) as out:
             for info in original.infolist():
@@ -138,11 +143,11 @@ def build(source,skip_network=False,skip_bridge=False):
                 out.writestr(copy.copy(info),data)
             for name,data in {**replacements,**resource_map}.items():
                 info=zipfile.ZipInfo(name,(2026,11,28,0,0,0));info.compress_type=zipfile.ZIP_DEFLATED;out.writestr(info,data)
-    aligned=work/'cloud-aligned.apk';signed=ROOT/'dist/Cinderbox-Cloud-0.8.1-cloud-test.apk'
+    aligned=work/'cloud-aligned.apk';signed=ROOT/('dist/StardewCloudBox-'+NEW_VERSION_NAME+'.apk')
     run([str(bt/'zipalign.exe'),'-f','-P','16','4',str(unsigned),str(aligned)])
-    key,password=signing_material(java.parent)
     run([str(java/'java.exe'),'-jar',str(bt/'lib/apksigner.jar'),'sign','--ks',str(key),'--ks-key-alias','cinderbox-cloud','--ks-pass','file:'+str(password),'--out',str(signed),str(aligned)])
     signature=run([str(java/'java.exe'),'-jar',str(bt/'lib/apksigner.jar'),'verify','--verbose','--print-certs',str(signed)])
+    if RELEASE_CERT_SHA256 not in signature.lower():raise ValueError('Signed release certificate changed')
     (evidence/'cloud-signature.txt').write_text(signature,encoding='utf-8')
     run([str(bt/'zipalign.exe'),'-c','-P','16','4',str(signed)])
     (evidence/'cloud-badging.txt').write_text(run([str(bt/'aapt.exe'),'dump','badging',str(signed)]),encoding='utf-8')
@@ -150,12 +155,18 @@ def build(source,skip_network=False,skip_bridge=False):
     protected=0
     with zipfile.ZipFile(source) as before,zipfile.ZipFile(signed) as after:
         for name in before.namelist():
-            if ((name.startswith(('res/','assets/','lib/')) and name not in ('lib/arm64-v8a/libxamarin-app.so','lib/arm64-v8a/libassembly-store.so')) or name=='resources.arsc'):
+            if name=='resources.arsc':
+                resources_verification=verify_resources(before.read(name),after.read(name))
+            elif name.startswith(('res/','assets/','lib/')) and name not in ('lib/arm64-v8a/libxamarin-app.so','lib/arm64-v8a/libassembly-store.so'):
                 if before.read(name)!=after.read(name):raise ValueError('Unrelated host member modified: '+name)
                 protected+=1
-    report={'stage':'single-apk-cloud-test','package':'com.sync.cinderbox','source_sha256':SOURCE_SHA256,'artifact':str(signed),'artifact_sha256':digest(signed),'bytes':signed.stat().st_size,'signature_verified':True,'zip_alignment_verified':True,'cloud_code_compiled':True,'game_runtime_verified':False,'real_steam_sync_verified':False,'phone_verified':False,'host_gate_override':'User requested cloud implementation first; phone gameplay verification deferred. MuMu __errno_location blocker retained.','hooks':hook_report,'new_program_classes':class_count,'dex_files':len(produced),'final_classes':len(allclasses),'duplicate_annotation_definitions_removed':duplicates,'preserved_host_members':protected,'components':components,'managed_patch':managed_report,'store_patch':store_report,'bridge':index,'dependencies_manifest':str(ROOT/'cloud-network/build/runtime-jars.json')}
+    report={'stage':'single-apk-stable-release','application_name':NEW_LABEL,'version_name':NEW_VERSION_NAME,'version_code':NEW_VERSION_CODE,'package':'com.sync.cinderbox','source_sha256':SOURCE_SHA256,'artifact':str(signed),'artifact_sha256':digest(signed),'bytes':signed.stat().st_size,'certificate_sha256':RELEASE_CERT_SHA256,'signature_verified':True,'zip_alignment_verified':True,'cloud_code_compiled':True,'game_runtime_verified':False,'real_steam_sync_verified':False,'phone_verified':False,'host_gate_override':'User requested cloud implementation first; phone gameplay verification deferred. MuMu __errno_location blocker retained.','hooks':hook_report,'new_program_classes':class_count,'dex_files':len(produced),'final_classes':len(allclasses),'duplicate_annotation_definitions_removed':duplicates,'preserved_host_members':protected,'components':components,'managed_patch':managed_report,'store_patch':store_report,'bridge':index,'dependencies_manifest':str(ROOT/'cloud-network/build/runtime-jars.json')}
+    report['resources_patch']=resources_report
+    report['resources_verification']=resources_verification
+    report['manifest_identity']=identity
     report['build_invocation']={'script':'build-cloud.ps1','skip_network':bool(skip_network),'skip_bridge':bool(skip_bridge)}
     report['core_update_patch']=core_update_report
+    report['network_compile']={'rebuilt_from_source':not skip_network,'source_sha256':network_source_sha256,'jar_sha256':compile_network_sha256}
     if digest(cloudjar)!=compile_jar_sha256 or digest(network)!=compile_network_sha256:raise ValueError('Production compile input/output changed before build record')
     report['production_compile']={'passed':True,'java_target':11,'source_sha256':compile_source_sha256,'jar':cloudjar.relative_to(ROOT).as_posix(),'jar_sha256':compile_jar_sha256,'network_jar_sha256':compile_network_sha256}
     (evidence/'cloud-build.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')

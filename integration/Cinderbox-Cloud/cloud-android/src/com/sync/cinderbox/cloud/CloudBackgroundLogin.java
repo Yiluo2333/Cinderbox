@@ -32,14 +32,14 @@ final class CloudBackgroundLogin {
         String optimization="无法读取",version="未知";
         if(context!=null)try{PowerManager power=(PowerManager)context.getSystemService(Context.POWER_SERVICE);if(power!=null)optimization=power.isIgnoringBatteryOptimizations(context.getPackageName())?"已豁免":"未豁免";}catch(RuntimeException ignored){}
         if(context!=null)try{version=context.getPackageManager().getPackageInfo(context.getPackageName(),0).versionName;}catch(Exception ignored){}
-        return "Cinderbox 登录诊断\n版本："+version+"\n设备："+Build.MANUFACTURER+" "+Build.MODEL+"\nAndroid："+Build.VERSION.RELEASE+" / API "+Build.VERSION.SDK_INT
+        return "星露云盒 登录诊断\n版本："+version+"\n设备："+Build.MANUFACTURER+" "+Build.MODEL+"\nAndroid："+Build.VERSION.RELEASE+" / API "+Build.VERSION.SDK_INT
             +"\n系统电池优化："+optimization+"（不代表厂商省电策略的状态）";
     }
 
     static boolean copyDiagnostics(Context context,String report){
         if(context==null||report==null||report.isEmpty())return false;
         try{ClipboardManager clipboard=(ClipboardManager)context.getSystemService(Context.CLIPBOARD_SERVICE);if(clipboard==null)return false;
-            clipboard.setPrimaryClip(ClipData.newPlainText("Cinderbox 登录诊断",deviceReport(context)+"\n\n"+report));return true;
+            clipboard.setPrimaryClip(ClipData.newPlainText("星露云盒 登录诊断",deviceReport(context)+"\n\n"+report));return true;
         }catch(RuntimeException ignored){return false;}
     }
 }

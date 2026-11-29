@@ -1,12 +1,26 @@
-# Cinderbox 云存档版
+# 星露云盒
 
-在 Cinderbox 0.8.1 启动器中集成 Steam 云存档的单 APK 测试分支。原底栏扩展为“首页｜模组｜更新｜存档”，保留原启动器、游戏环境和模组管理，存档页使用真实宿主主题与统一排版，当前 MuMu 主题一致性已检查，真机仍待验收。包名为 `com.sync.cinderbox`，与原版并存，无需安装 Companion。
+星露云盒（StardewCloudBox）在 Cinderbox 0.8.1 启动器中集成 Steam 云存档。原底栏扩展为“首页｜模组｜更新｜存档”，保留原启动器、游戏环境和模组管理，存档页使用宿主主题与统一排版。包名为 `com.sync.cinderbox`，与原版并存，无需安装 Companion。
 
-这个仓库 fork 自 [Ekyso/Cinderbox](https://github.com/Ekyso/Cinderbox)。上游提供启动器 APK 和许可声明，本分支公开的是新增的集成源码、精确二进制补丁和构建脚本；并非原启动器完整 C# 源工程。Steam 认证与传输部分改编自 [Cinderbox Companion](https://github.com/ObfuscatedVoid/Cinderbox-Companion)，保留 MIT 许可和第三方声明。
+本项目由 **Yiluo2333** 在 [Yiluo2333/StardewCloudBox](https://github.com/Yiluo2333/StardewCloudBox) 独立维护，仓库已脱离 GitHub fork 关系。宿主来源为 [Ekyso/Cinderbox](https://github.com/Ekyso/Cinderbox)，上游提供启动器 APK 和许可声明；本仓库公开新增的集成源码、精确二进制补丁和构建脚本，并非原启动器完整 C# 源工程。Steam 认证与传输部分改编自 **ObfuscatedVoid** 的 [Cinderbox Companion](https://github.com/ObfuscatedVoid/Cinderbox-Companion)，原作者署名、MIT 许可和第三方声明继续保留。
 
-原“更新”页中的启动器卡片改为“Cinderbox 云存档版”，版本检查和发行页使用本 fork；SMAPI 来源与模组更新不变。应用包沿用此前云存档测试版的独立签名，可覆盖升级同签名的云存档测试版，与原版签名不同。
+“更新”页中的启动器卡片使用“星露云盒”，版本检查和发行页指向 `Yiluo2333/StardewCloudBox`；SMAPI 来源与模组更新保持原有来源。应用包沿用此前云存档版的独立发布签名，可覆盖升级同签名的 cloud.8 及此前云存档版；升级时不卸载、不清除数据。该签名与原版不同。
 
-## cloud.8 后台登录恢复测试版（待真机验收）
+## 1.0.0 正式版本
+
+当前品牌版本为 **1.0.0**，Android versionCode 为 **1000000**，安装包文件名为 `StardewCloudBox-1.0.0.apk`，维护者为 **Yiluo2333**。本轮已完成桥接品牌迁移后包含网络与桥接的完整构建、签名和 ZIP 对齐检查，71 项 Python 离线测试通过（84.750 秒）；独立 APK 静态复核和视觉审计以绑定本包的本轮报告为准。安装包为 **74,262,973 字节**，SHA256 为 `6286e3acaf5f3e7c8e88ff76ae9f06b96f073095182ed34a23475d37316adcb0`。本页记录本轮构建和验收；公开发布状态及下载以 [v1.0.0 Release](https://github.com/Yiluo2333/StardewCloudBox/releases/tag/v1.0.0) 为准。实际设备与云端验收范围见 [验证记录](integration/Cinderbox-Cloud/VALIDATION.md)；正式版本标识不表示尚未执行的验证已通过。
+
+已加入旧桥接 manifest 的品牌迁移：仅识别已知旧文件哈希，在锁保护下原子替换为内置品牌信息；自定义文件或不存在的目录直接跳过，不修改桥接 DLL、存档或账号数据。
+
+更新检查失败的可见前缀已通过精确托管字面量补丁改为“检查星露云盒更新失败：”，保留原异常后缀和网络逻辑。
+
+本轮 MuMu 实际覆盖升级链为“冻结 cloud.8 → 74ef 候选 → f7b 候选 → 最终 6286 包（1.0.0）”，不是重新执行 cloud.8 到最终包的单步升级。首页品牌与版本、Discord 移除、四项底栏、可滚动制作团队及署名、更新卡片与模组页品牌已核对；保留已有 Steam 会话、应用 UID、原安装时间与通知权限，Saves／SavesCloud 文件内容哈希、大小和修改时间与 cloud.8 基线一致。升级链中 desktop 与 mobile 既存桥接 manifest 均由应用迁移，最终包已复核两平台品牌信息、桥接 DLL 内容、大小和修改时间不变，未留临时文件。此轮未重新认证、操作云端传输或进入游戏，未读取私有账号数据库；主题、平台选择、账号绑定、队列及备份不能仅凭身份兼容或页面可见性全部标为通过。
+
+用户已更正 cloud.8 的手机反馈为“第八版能正常登录了”。此记录只确认该用户的 cloud.8 登录复测成功，不扩展为三种登录方式、后台故障场景、游戏／SMAPI、完整云端往返或 ARM64／16KB 页设备全部通过；1.0.0 仍应按实际安装包分别记录结果。
+
+## cloud.8 已发布版本历史：后台登录恢复
+
+以下保留 cloud.8 交付时的记录，其中“本版”“本轮”“待真机验收”均属于当时状态。用户随后已确认 cloud.8 能正常登录；下文原始待验收表述不覆盖这条后续反馈，也不代表 1.0.0 的验收结果。cloud.8 的 APK、源码、文档和证据已冻结于本地 `evidence/releases/cloud.8-published/`。
 
 用户确认 Redmi K70、HyperOS 3 使用最新版 cloud.7 后，切到 Steam 仍会断开，保持小窗才可登录；将省电策略设为“无限制”后也仍然断开。因此不能把通知授权或修改省电设置表述为已证实的修复，也不能据此判定系统、网络或服务中的某一项是唯一原因。用户另观察到：在 Steam 中批准时通知仍在，回到 Cinderbox 后通知消失并报断线；此先后关系尚不能确定断线或服务结束的原因。
 
@@ -60,13 +74,15 @@ cloud.6 历史交付的宿主风格测试 APK 为 `0.8.1-cloud.6`（`113006`）�
 
 上一已发布的 cloud.5 已冻结为本地历史归档（326 个文件）。用户反馈该版可以登录，但切后台打开 Steam 时会断链，没有说明方式和设备；这不等于三种方式或真机均已通过。真实手机后台认证、游戏保存事件、云端完整往返及设备兼容继续待验收。
 
-- 安装包和校验信息：[Releases](https://github.com/Yiluo2333/Cinderbox/releases)。安装前阅读对应版本说明；这是手机验收测试版。
+## 下载、构建与数据保护
+
+- 安装包和校验信息：[星露云盒 Releases](https://github.com/Yiluo2333/StardewCloudBox/releases)。1.0.0 的交付文件为 `StardewCloudBox-1.0.0.apk`；安装前阅读对应版本说明与仍待完成的验收项目。
 - 集成源码：[integration/Cinderbox-Cloud](integration/Cinderbox-Cloud)。
 - 构建前提与命令：[BUILDING.md](integration/Cinderbox-Cloud/BUILDING.md)。fresh clone 仍需准备指定工具、原版 APK 和匹配的 SMAPI 编译引用。
 - 来源和许可：[ATTRIBUTION.md](integration/ATTRIBUTION.md)、原仓库 [LICENSE](LICENSE) 与 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)。
 
 同步使用隔离的 `StardewValley/<desktop|mobile>/SavesCloud`，首次导入复制原 `Saves`；标准范围为农场主文件、`SaveGameInfo` 和存在的对应 `_old`，排除 QuickSave。保存完成后发布不可变快照，由私有云进程处理传输；冲突要求用户选择。不要把本地自动化测试当作手机游戏、SMAPI 保存事件和完整云端往返的验收。
 
-仓库不包含签名私钥、密码、Steam 会话、二维码、用户存档、游戏文件、原 APK、设备截图或本地账号日志。本分支已发布 APK 的签名与开发者自行生成的密钥不同；新生成的开发密钥不能覆盖已安装的发布签名包。
+仓库不包含签名私钥、密码、Steam 会话、二维码、用户存档、游戏文件、原 APK、设备截图或本地账号日志。本项目发布 APK 的签名与开发者自行生成的密钥不同；新生成的开发密钥不能覆盖已安装的发布签名包。
 
 > **免责声明**：这是独立社区项目，与 ConcernedApe、Chucklefish、Steam 或 Cinderbox 上游开发者没有隶属关系或背书。Stardew Valley 由 ConcernedApe 开发和发行；运行需要合法拥有的游戏。本仓库不提供任何游戏资产。

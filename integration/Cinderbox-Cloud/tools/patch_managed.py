@@ -1,8 +1,9 @@
-"""Pinpoint Cinderbox 0.8.1 save paths and cloud-edition update source.
+"""Pinpoint Cinderbox 0.8.1 save paths, branding and update source.
 
 Append a relocated copy of CLI metadata with appended #US literals. Preserve
 all original metadata tables, token indices, GUID/MVID bytes and method RVAs.
-Only proven ldstr operands are redirected; original #US entries remain intact.
+Only proven ldstr operands and the seven-byte Discord list insertion change;
+original #US entries, method headers, branch offsets and code sizes remain intact.
 The final PE section is extended because the original header has no free slot.
 """
 from __future__ import annotations
@@ -25,10 +26,12 @@ METHODS = (
      'file_offset': 89822, 'header_size': 1, 'il_offset': 24, 'il_size': 52,
      'il_sha256': '399d703ef807521349244062000a35d8d3bb2302405020ec22b0ab60320efe36'},
 )
-UPDATE_REPOSITORY = 'Yiluo2333/Cinderbox'
+UPDATE_REPOSITORY = 'Yiluo2333/StardewCloudBox'
 UPDATE_API = 'https://api.github.com/repos/' + UPDATE_REPOSITORY + '/releases/latest'
 UPDATE_WEB = 'https://github.com/' + UPDATE_REPOSITORY + '/releases/latest'
-UPDATE_TITLE = 'Cinderbox 云存档版'
+UPDATE_TITLE = '星露云盒'
+UPDATE_CACHE = 'updates-stardewcloudbox.json'
+UPDATE_ERROR_PREFIX = '检查星露云盒更新失败：'
 UPDATE_METHODS = (
     {'token': '0x06000093', 'name': 'Cinderbox.Launcher.Updates.GitHubUpdateReleaseClient.GetLatestReleaseUrl',
      'file_offset': 8520, 'header_size': 12, 'il_offset': 9, 'il_size': 38,
@@ -44,7 +47,30 @@ UPDATE_METHODS = (
      'il_sha256': '9192dd408def873e2c87d422287af3e1a8ddc41753f356d1f7702d981c21f220',
      'old_token': 0x700005B5, 'old_literal': 'Cinderbox', 'replacement': 'update_title'},
 )
-REPLACEMENTS = {'saves': 'SavesCloud', 'update_api': UPDATE_API, 'update_title': UPDATE_TITLE}
+CREDITS_METHODS = (
+    {'token': '0x06000461', 'name': 'Cinderbox.Launcher.Home.HomeFragment.OnCreditsClick',
+     'file_offset': 78004, 'header_size': 12, 'il_offset': 225, 'il_size': 460,
+     'il_sha256': 'f30376c4cc5b78c16b9cf28189cf7c2c79c5725d0719681853eb6ef72d0e0269',
+     'old_token': 0x70001E92, 'old_literal': 'Cinderbox v', 'replacement': 'credits_title'},
+    {'token': '0x06000461', 'name': 'Cinderbox.Launcher.Home.HomeFragment.OnCreditsClick',
+     'file_offset': 78004, 'header_size': 12, 'il_offset': 265, 'il_size': 460,
+     'il_sha256': 'f30376c4cc5b78c16b9cf28189cf7c2c79c5725d0719681853eb6ef72d0e0269',
+     'old_token': 0x70001EAA, 'old_literal': '\n  Eky (@ekyso)\n\n', 'replacement': 'credits_attribution'},
+)
+HOME_INSTRUCTION_PATCHES = (
+    {'token': '0x06000443', 'name': 'Cinderbox.Launcher.Home.HomeAdapter.BuildItems',
+     'file_offset': 74704, 'header_size': 12, 'il_offset': 37, 'il_size': 53,
+     'il_sha256': 'faadcf37741f576ad0aba6ee057ec0bef3f0485ce7906563c86a68c59968ef3d',
+     'old_bytes': '061a6fab04000a', 'new_bytes': '00000000000000',
+     'purpose': 'Suppress only Discord item 4; retain Credits item 5 and branch targets'},
+)
+REPLACEMENTS = {
+    'saves': 'SavesCloud', 'update_api': UPDATE_API, 'update_title': UPDATE_TITLE,
+    'credits_title': UPDATE_TITLE + ' v',
+    'credits_attribution': ('\n  项目维护与云存档集成：Yiluo2333\n'
+                            '  原启动器 Cinderbox：Ekyso（Eky，@ekyso）\n'
+                            '  云存档核心来源：ObfuscatedVoid（Cinderbox Companion）\n\n'),
+}
 CORE_SOURCE_SHA256 = '7fc2ef0841701f53f093f36c751c510bc1aed4565c64f10e81e39341c4ba4833'
 CORE_SOURCE_SIZE = 399872
 CORE_SOURCE_MVID = '56b534b1-0f07-44f6-b6d2-ba5b0cc842dd'
@@ -58,6 +84,11 @@ CORE_UPDATE_METHODS = (
      'il_sha256': '99ba4e8bbce4411fbb9a3cac986f6d9c350edfc5b9019f3e693982a2348287c2',
      'old_token': 0x70000630, 'old_literal': 'https://github.com/Ekyso/Cinderbox/releases/latest',
      'replacement': 'update_web'},
+    {'token': '0x06000b27', 'name': '<CheckCinderboxUpdateAsync>d__5.MoveNext',
+     'file_offset': 118132, 'header_size': 12, 'il_offset': 358, 'il_size': 429,
+     'il_sha256': 'a00dd56baaa3c3710b2b8121ca4788118204e0f0442b4de1e65363fb34576924',
+     'old_token': 0x70005335, 'old_literal': 'Failed to check Cinderbox updates: ',
+     'replacement': 'update_error_prefix'},
 )
 
 
@@ -167,8 +198,9 @@ def read_user_string(data: bytes, pe: dict, token: int) -> str:
 
 
 def _patch_managed(data: bytes, *, source_sha256: str, source_size: int, source_mvid: str,
-                   sites: list[dict], replacements: dict[str, str]) -> tuple[bytes, dict]:
-    """Accept only the pinned original DLL and change exact verified operands."""
+                   sites: list[dict], replacements: dict[str, str],
+                   instruction_sites: tuple[dict, ...] = ()) -> tuple[bytes, dict]:
+    """Accept only the pinned DLL and equal-length, nonoverlapping verified edits."""
     require(len(data) == source_size and hashlib.sha256(data).hexdigest() == source_sha256,
             'Unsupported assembly; require the original pinned 0.8.1 assembly')
     pe = inspect_pe(data)
@@ -212,22 +244,56 @@ def _patch_managed(data: bytes, *, source_sha256: str, source_size: int, source_
     struct.pack_into('<I', output, pe['optional_offset'] + 56,
                      align(last['virtual_address'] + virtual_size, pe['section_alignment']))
     methods = []
-    for method in sites:
+    instruction_patches = []
+    permitted = set()
+    for offset, size in ((pe['cli_offset'] + 8, 8), (pe['optional_offset'] + 8, 4),
+                         (pe['optional_offset'] + 56, 4), (last['header_offset'] + 8, 4),
+                         (last['header_offset'] + 16, 4), (last['header_offset'] + 36, 4)):
+        permitted.update(range(offset, offset + size))
+
+    def verify_method(method: dict, patch_size: int) -> tuple[int, int]:
         il = method['file_offset'] + method['header_size']
+        require(method['file_offset'] >= 0 and method['header_size'] > 0 and method['il_size'] > 0
+                and 0 <= method['il_offset'] <= method['il_size'] - patch_size
+                and il + method['il_size'] <= len(data), 'Pinned patch exceeds method IL')
         require(hashlib.sha256(data[il:il + method['il_size']]).hexdigest() == method['il_sha256'],
                 'Pinned method IL hash differs')
-        opcode = il + method['il_offset']
+        return il, il + method['il_offset']
+
+    def claim_span(offset: int, size: int):
+        span = set(range(offset, offset + size))
+        require(not permitted.intersection(span), 'Pinned patch spans overlap')
+        permitted.update(span)
+
+    for method in sites:
+        il, opcode = verify_method(method, 5)
         old_token = method['old_token']
         new_token = tokens[method['replacement']]
         require(read_user_string(data, pe, old_token) == method['old_literal'], 'Pinned source literal differs')
         require(data[opcode] == 0x72 and struct.unpack_from('<I', data, opcode + 1)[0] == old_token,
                 'Pinned ldstr instruction differs')
+        claim_span(opcode + 1, 4)
         struct.pack_into('<I', output, opcode + 1, new_token)
         methods.append(dict(method, operand_offset=opcode + 1,
                             old_user_string_token=f'0x{old_token:08x}',
-                            new_user_string_token=f'0x{new_token:08x}',
-                            patched_il_sha256=hashlib.sha256(output[il:il + method['il_size']]).hexdigest()))
+                            new_user_string_token=f'0x{new_token:08x}'))
+    for method in instruction_sites:
+        old_bytes = bytes.fromhex(method['old_bytes'])
+        new_bytes = bytes.fromhex(method['new_bytes'])
+        require(len(old_bytes) > 0 and len(old_bytes) == len(new_bytes),
+                'Pinned instruction patch must preserve code size')
+        il, offset = verify_method(method, len(old_bytes))
+        require(data[offset:offset + len(old_bytes)] == old_bytes, 'Pinned instruction bytes differ')
+        claim_span(offset, len(old_bytes))
+        output[offset:offset + len(old_bytes)] = new_bytes
+        instruction_patches.append(dict(method, patch_offset=offset, patch_size=len(old_bytes)))
+    for method in methods + instruction_patches:
+        il = method['file_offset'] + method['header_size']
+        method['patched_il_sha256'] = hashlib.sha256(output[il:il + method['il_size']]).hexdigest()
     result = bytes(output)
+    require(all(before == after or offset in permitted
+                for offset, (before, after) in enumerate(zip(data, result))),
+            'Unexpected original PE bytes changed')
     verified = inspect_pe(result)
     for key, value in replacements.items():
         require(read_user_string(result, verified, tokens[key]) == value, 'Relocated #US read-back failed: ' + key)
@@ -243,6 +309,7 @@ def _patch_managed(data: bytes, *, source_sha256: str, source_size: int, source_
         'source_bytes': len(data), 'output_bytes': len(result), 'mvid': source_mvid,
         'metadata_tables_byte_identical': True, 'mvid_preserved': True,
         'all_method_rvas_and_tokens_preserved': True, 'modified_methods': methods,
+        'instruction_patches': instruction_patches, 'unchanged_original_bytes_verified': True,
         'old_literal': sites[0]['old_literal'], 'new_literal': replacements[sites[0]['replacement']],
         'new_user_string_token': f'0x{token:08x}',
         'appended_user_strings': {key: {'value': value, 'token': f'0x{tokens[key]:08x}'} for key, value in replacements.items()},
@@ -250,21 +317,26 @@ def _patch_managed(data: bytes, *, source_sha256: str, source_size: int, source_
         'update_source': {'repository': UPDATE_REPOSITORY, 'api': UPDATE_API, 'smapi_source_changed': False},
         'metadata_relocated_to_rva': rva, 'metadata_bytes': len(relocated),
         'extended_section': last['name'],
-        'scope': 'Only the verified Saves getter/initializer and cloud-edition update-source ldstr operands; no global string replacement.',
+        'scope': ('Only verified Saves, update-source and Credits ldstr operands plus the exact '
+                  'seven-byte Discord item insertion; no global string replacement or method resizing.'),
     }
 
 
 def patch_managed(data: bytes) -> tuple[bytes, dict]:
-    sites = [dict(m, old_token=OLD_STRING_TOKEN, old_literal='Saves', replacement='saves') for m in METHODS] + list(UPDATE_METHODS)
+    sites = ([dict(m, old_token=OLD_STRING_TOKEN, old_literal='Saves', replacement='saves') for m in METHODS]
+             + list(UPDATE_METHODS) + list(CREDITS_METHODS))
     return _patch_managed(data, source_sha256=SOURCE_SHA256, source_size=SOURCE_SIZE,
-                          source_mvid=SOURCE_MVID, sites=sites, replacements=REPLACEMENTS)
+                          source_mvid=SOURCE_MVID, sites=sites, replacements=REPLACEMENTS,
+                          instruction_sites=HOME_INSTRUCTION_PATCHES)
 
 
 def patch_core_updates(data: bytes) -> tuple[bytes, dict]:
     result, report = _patch_managed(data, source_sha256=CORE_SOURCE_SHA256, source_size=CORE_SOURCE_SIZE,
                                    source_mvid=CORE_SOURCE_MVID, sites=list(CORE_UPDATE_METHODS),
-                                   replacements={'update_cache': 'updates-cloud.json', 'update_web': UPDATE_WEB})
-    report['scope'] = 'Only the verified cloud-edition update-cache filename and launcher-card release fallback ldstr; mod cache unchanged.'
+                                   replacements={'update_cache': UPDATE_CACHE, 'update_web': UPDATE_WEB,
+                                                 'update_error_prefix': UPDATE_ERROR_PREFIX})
+    report['scope'] = ('Only the verified update-cache filename, launcher-card release fallback and update-error '
+                       'prefix ldstr operands; exception suffix, update behavior and mod cache unchanged.')
     return result, report
 
 

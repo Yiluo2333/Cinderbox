@@ -411,7 +411,7 @@ class SteamAuthenticator(
             val authDetails = AuthSessionDetails().apply {
                 this.username = username
                 this.password = password
-                this.deviceFriendlyName = "Cinderbox Cloud for Android"
+                this.deviceFriendlyName = "星露云盒"
                 this.persistentSession = true
             }
             val attemptScope = CoroutineScope(currentCoroutineContext() + Dispatchers.IO)
@@ -640,7 +640,7 @@ class SteamAuthenticator(
         var qrSession: QrAuthSession? = null
         try {
             val authDetails = AuthSessionDetails().apply {
-                deviceFriendlyName = "Cinderbox Cloud for Android"
+                deviceFriendlyName = "星露云盒"
                 persistentSession = true
             }
             val attemptScope = CoroutineScope(currentCoroutineContext() + Dispatchers.IO)

@@ -36,8 +36,11 @@ def run(command: list[str], *, env: dict[str, str] | None = None) -> str:
     return completed.stdout
 
 
-def signing_material(java_home: Path) -> tuple[Path, Path]:
+def signing_material(java_home: Path, *, require_existing: bool = False) -> tuple[Path, Path]:
     folder = ROOT / 'signing'
+    if require_existing and not all((folder / name).is_file() for name in
+                                    ('cinderbox-cloud-local.p12', 'cinderbox-cloud-local.password')):
+        raise RuntimeError('Release signing identity is missing. Restore the original key and password; no new certificate will be generated.')
     folder.mkdir(parents=True, exist_ok=True)
     keystore = folder / 'cinderbox-cloud-local.p12'
     password_file = folder / 'cinderbox-cloud-local.password'
@@ -61,6 +64,19 @@ def signing_material(java_home: Path) -> tuple[Path, Path]:
             # Preserve any created key. Never risk silently issuing a replacement identity.
             raise
     return keystore, password_file
+
+
+RELEASE_CERT_SHA256 = 'f23edc788c8677458ded1dbe93b1dd17c3743097d90c6153d698741132036611'
+
+
+def release_signing_material(java_home: Path) -> tuple[Path, Path]:
+    key, password = signing_material(java_home, require_existing=True)
+    completed = subprocess.run([str(java_home / 'bin/keytool.exe'), '-exportcert',
+        '-keystore', str(key), '-alias', 'cinderbox-cloud',
+        '-storepass:file', str(password)], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if completed.returncode or hashlib.sha256(completed.stdout).hexdigest() != RELEASE_CERT_SHA256:
+        raise RuntimeError('Release signing certificate differs from the existing cloud.8 identity; refusing to build an incompatible update.')
+    return key, password
 
 
 def is_old_signature(name: str) -> bool:

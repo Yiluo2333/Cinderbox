@@ -28,6 +28,8 @@ public final class CloudHooks {
     public static void install(Activity a,Bundle saved){
         if(!isLauncher(a)||installed.containsKey(a))return;installed.put(a,true);
         installCallbacks(a.getApplication());
+        final Context app=a.getApplicationContext();
+        new Thread(()->{try{CloudPaths.refreshBridgeBranding(app);}catch(Exception ignored){/* Retry through the existing verified deployment on the next game launch. */}},"cinderbox-bridge-branding").start();
         final WeakReference<Activity> weak=new WeakReference<>(a);
         CloudNavigation.install(a,saved);
         a.getWindow().getDecorView().getViewTreeObserver().addOnWindowFocusChangeListener(focused->{
