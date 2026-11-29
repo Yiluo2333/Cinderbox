@@ -1,5 +1,7 @@
 # 星露云盒 1.0.0 验证记录
 
+发布后的公开下载、更新页核验和一处脚本文字更正见[补充验证记录](../RELEASE-1.0.0-VERIFICATION.md)。下文发布前观测点保留其原有时间范围。
+
 ## 1.0.0 当前状态与验收边界
 
 本轮交付品牌为“星露云盒”，由 **Yiluo2333** 在 `Yiluo2333/StardewCloudBox` 独立维护，仓库已脱离 GitHub fork 关系。目标发布身份为 `com.sync.cinderbox` / `1.0.0` / versionCode `1000000`，APK 文件名为 `StardewCloudBox-1.0.0.apk`。沿用既有云存档版发布签名，支持覆盖升级同签名 cloud.8 及此前版本；不卸载、不清除数据。
@@ -18,7 +20,7 @@
 
 - 本轮 MuMu 实际覆盖升级链为“冻结 cloud.8 → 74ef 候选 → f7b 候选 → 最终 6286 包（1.0.0）”，不是重新执行 cloud.8 到最终包的单步升级。首页品牌与版本、Discord 移除、四项底栏、可滚动制作团队及署名、更新卡片与模组页品牌已核对；保留已有 Steam 会话、应用 UID、原安装时间与通知权限，Saves／SavesCloud 文件内容哈希、大小和修改时间与 cloud.8 基线一致。升级链中 desktop 与 mobile 既存桥接 manifest 均由应用迁移，最终包已复核两平台品牌信息、桥接 DLL 内容、大小和修改时间不变，未留临时文件。此轮未重新认证、操作云端传输或进入游戏，未读取私有账号数据库；主题、平台选择、账号绑定、队列及备份不能仅凭身份兼容或页面可见性全部标为通过。
 
-- 最终包的首轮设备脚本因首屏未露出“制作团队”卡片的定位假设中断，证据保留于 `evidence/stable-1.0.0-device-fourth-harness-assumptions/`。仅将脚本改为滚动定位卡片后，同一最终 APK 的覆盖安装与界面检查通过；此修正没有修改产品。
+- 最终包的首轮设备脚本错误地假定模组页刷新后桥接卡片已位于首屏，当时列表仅显示第一分类，因此定位断言中断，证据保留于 `evidence/stable-1.0.0-device-fourth-harness-assumptions/`。仅将脚本改为滚动定位桥接模组卡片后，同一最终 APK 的覆盖安装与界面检查通过；此修正没有修改产品。
 
 - 两平台迁移后的桥接 manifest SHA256 均为 `99f1153431263b08dbbb9cb04f8731391fe43c972eb09e02f70c33ffc5db3633`。本地报告为 `evidence/stable-1.0.0-tests.json`、`evidence/stable-1.0.0-device/result.json` 与 `evidence/stable-1.0.0-bridge-migration/result.json`；设备及迁移报告绑定本页最终 APK。
 
